@@ -478,11 +478,25 @@ export class Chart {
   reject(i) {
     this.fleet[i].userData.rejected = performance.now();
   }
-  resize(width, height) {
+  resize(width, height, target) {
     this.width = width;
     this.height = height;
     this.rect = this.area.getBoundingClientRect();
     const narrow = this.rect.width < 540;
+    // Under a perspective projection, the farthest row is the limiting
+    // touch target. Keep the 1.8 m eye height. Reduce perspective and
+    // crop the ornamental rim first, always retaining the coordinate strip.
+    const r = this.rect;
+    const rise = (1.8 * 12) / 1.4;
+    const desiredTilt = T.MathUtils.degToRad(15);
+    const limit = Math.min((r.height / (target * 11.12) - 1) / 10, (r.width / (target * 11.68) - 1) / 5);
+    this.tilt = T.MathUtils.clamp(limit * rise, T.MathUtils.degToRad(3), desiredTilt);
+    const k = (Math.sin(this.tilt) * Math.cos(this.tilt)) / rise;
+    this.horizontal = Math.min(
+      r.height / 9.08,
+      Math.max(r.width / (narrow ? 12.42 : 12.7), Math.min(r.width / 11.68, target * (1 + 5 * k)))
+    );
+    this.depth = T.MathUtils.clamp(r.height / (target * (1 + 10 * k)), 11.12, 11.79);
     if (this.narrow !== narrow) {
       this.narrow = narrow;
       this.labels.material.map?.dispose();
@@ -517,16 +531,13 @@ export class Chart {
     const r = this.rect,
       width = this.width,
       height = this.height;
-    // The 12-unit table represents 1.4 m. A fixed 1.8 m eye height and
-    // a 75 degree downward view keep the far row close to the near row.
-    const cos = Math.cos(Math.PI / 12);
+    const cos = Math.cos(this.tilt);
     const distance = (1.8 * 12) / 1.4 / cos;
-    const sizeX = Math.min(r.width / (this.narrow ? 12.42 : 12.7), r.height / 9.08);
-    const a = Math.PI / 12 + transition * 0.76;
+    const sizeX = this.horizontal;
+    const a = this.tilt + transition * 0.76;
     const zoom = 1 + (this.zoom - 1) * (1 - transition);
-    const scale = sizeX * zoom;
     const k = Math.sin(a) / distance;
-    const yScale = (r.height * (1 - (k * 5.86) ** 2)) / 11.79 / cos;
+    const yScale = (r.height * (1 - (k * 5.86) ** 2)) / this.depth / cos;
     const cam = this.camera;
     cam.position.set(0, Math.cos(a) * distance, Math.sin(a) * distance);
     cam.lookAt(0, 0, 0);

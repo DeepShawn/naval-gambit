@@ -1669,3 +1669,94 @@ nav [aria-pressed='true'] {
     pointer-events: none;
   }
 }
+/* On short landscape screens the sea selector and view controls share
+   the top row. Leave the full vertical space below them for the grid. */
+.short #game[data-view='table'] header .brand {
+  visibility: hidden;
+}
+.short .map {
+  grid-template-rows: 100%;
+}
+.short .mapbar,
+.short #game[data-dragging] #clearance {
+  position: absolute;
+  top: calc(6px + var(--safe-t) - var(--top));
+  left: calc(10px + var(--safe-l) - var(--left));
+  height: 36px;
+  margin: 0;
+  width: var(--tabs-width);
+  font-size: 12px;
+  gap: 3px;
+  padding: 0 4px;
+}
+.short .mapbar .tabs {
+  gap: 3px;
+}
+.short .mapbar .tabs button {
+  padding: 0 0.46em;
+  letter-spacing: 0;
+}
+.short .position svg,
+.short #fit span {
+  display: none;
+}
+.short #fit {
+  width: 24px;
+  height: 100%;
+  padding: 0;
+  font-size: 14px;
+}
+.short #game[data-dragging] .mapbar {
+  visibility: hidden;
+}
+.short #game[data-dragging] #clearance {
+  top: calc(6px + var(--safe-t));
+  left: calc(10px + var(--safe-l));
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+@media (max-width: 790px) {
+  .short .tabs svg {
+    display: none;
+  }
+  .short .mapbar .tabs button {
+    padding: 0 0.2em;
+  }
+  .short .mapbar .position {
+    font-size: 11px;
+    padding: 0;
+  }
+}
+.short #deployment .ship {
+  grid-template-rows: minmax(0, 1fr);
+}
+.short #deployment .broadside {
+  min-height: 0;
+  height: 100%;
+}
+@media (max-width: 645px) {
+  .short #fit:not([hidden]) + .position {
+    display: none;
+  }
+  .short .mapbar .tabs button {
+    font-size: 11px;
+  }
+  .short #deployment .ship-name,
+  .short #deployment .actions button,
+  .short #count {
+    font-size: 12px;
+  }
+}
+@media (min-height: 641px) and (max-height: 749px) and (orientation: landscape) {
+  body:not(.compact) .map {
+    grid-template-rows: 8% 89.8% 2.2%;
+  }
+  body:not(.compact) #hints {
+    visibility: hidden;
+  }
+}

@@ -397,7 +397,9 @@ function resize() {
   const usable = w - safe('l') - safe('r'),
     height = h - safe('b') - safe('t');
   const compact = usable / height < 1.155,
-    shallow = height <= 640;
+    shallow = height <= 640,
+    short = !compact && height <= 460 && usable >= 550;
+  document.body.classList.toggle('short', short);
   document.body.classList.toggle('compact', compact);
   let dh,
     dw,
@@ -406,10 +408,16 @@ function resize() {
   if (compact) {
     tray = Math.max(135, Math.min(height * 0.216, usable * 0.46, 226));
     dw = Math.min(usable * 0.995, (height * 0.8 - tray) * 1.24);
-    dh = Math.min(height * 0.815, dw * 0.98 + tray + 48);
+    dh = Math.min(height * 0.815, dw * 1.045 + tray + 48);
+  } else if (short) {
+    // The sea selector moves to the left of the view switch, freeing the
+    // full height between the header and the safe bottom inset.
+    dh = height * 0.977 - 44;
+    dw = Math.min(usable * 0.986, dh * 2.08);
   } else {
-    dh = Math.min(height * (shallow ? 0.817 : 0.735), usable / (shallow ? 2.13 : 1.82));
-    dw = dh * (shallow ? 2.08 : 1.765);
+    const tall = Math.min(height * 0.808, Math.max(590, height * 0.77));
+    dh = Math.min(shallow ? height * 0.817 : tall, usable / (shallow ? 2.13 : 1.72));
+    dw = Math.min(usable * 0.985, dh * (shallow ? 2.08 : 1.765));
   }
   const top = h - dh - bottom;
   const vars = {
@@ -419,14 +427,15 @@ function resize() {
     'desk-h': dh,
     u: dh / 100,
     tray,
-    'panel-w': dh * (shallow ? 0.824 : 0.56),
+    'panel-w': short ? Math.min(usable * 0.38, dh * 0.824) : dh * (shallow ? 0.824 : 0.56),
+    'tabs-width': Math.min(312, usable / 2 - 122),
   };
   for (const [name, value] of Object.entries(vars)) game.style.setProperty('--' + name, value + 'px');
   tune(w, h);
   renderer.setSize(w, h, false);
   weather.area = top / h;
-  bridge.resize(w, h, top / h - (compact ? 0.079 : 0.095));
-  chart.resize(w, h);
+  bridge.resize(w, h, top / h - (compact ? 0.079 : short ? 0.026 : 0.069));
+  chart.resize(w, h, compact && usable < 600 ? 32 : shallow ? 28 : 44);
   chart.project(viewAmount);
 }
 function tune(w, h) {
