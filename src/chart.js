@@ -1,6 +1,7 @@
 import T from './three.js';
 import { Parts, canvasTexture } from './geometry.js';
 import { SIZE, SHIPS, inside } from './rules.mjs';
+import { HIT, SUNK, MISS } from './battle.mjs';
 import { fleetModel } from './ships.js';
 
 const half = SIZE / 2;
@@ -13,7 +14,8 @@ const plan = `
 `;
 const water = `
   varying vec2 p;
-  uniform sampler2D noiseTex;
+  uniform sampler2D noiseTex, chartData;
+  uniform vec2 target;
   uniform float clock, obscured;
   float noise(vec2 x) {
     vec2 i=floor(x), f=fract(x);
@@ -38,9 +40,12 @@ const water = `
     float iso=abs(fract(contours)-.5)/max(.001,fwidth(contours));
     col += vec3(.018,.134,.15)*(1.-smoothstep(.15,.97,iso))*smoothstep(.5,1.05,length(p-5.)*.17);
     col += vec3(.045,.18,.218)*smoothstep(.69,.92,texture1);
+    vec4 data=texture2D(chartData,(floor(p)+.5)/10.);
+    vec2 local=fract(p)-.5;
+    float radius=length(local);
     if(obscured>.5) {
       float fog = .55*noise(q*.54+t*.25)+.28*noise(q*1.36-t*.24)+.17*noise(q*3.23+t*.41);
-      col = mix(col,vec3(.45,.56,.66),fog*.97);
+      col = mix(col,vec3(.45,.56,.66),fog*1.17*(1.-data.b));
     }
     vec2 d=abs(fract(p+.5)-.5), pix=fwidth(p);
     vec2 dist=d/max(vec2(.0001),pix);
@@ -51,6 +56,20 @@ const water = `
     float outer = edge/max(pix.x,pix.y);
     col+=vec3(.05,.36,.42)*exp(-outer*.21);
     col=mix(col,vec3(.445,.932,.99),1.-smoothstep(.65,1.7,outer));
+    if(data.r>.5){
+      col=mix(col,vec3(.47,.94,1.),(1.-smoothstep(.12,.16,radius))*.94);
+      col+=vec3(.4,.63,.71)*(1.-smoothstep(.011,.04,abs(radius-.205)));
+    }
+    if(data.g>.5) col+=vec3(.99,.21,.016)*exp(-radius*4.6);
+    if(data.b>.5) col=mix(col,vec3(.39,.115,.054),.53);
+    if(distance(floor(p),target)<.1){
+      vec2 m=abs(local);
+      float bars=1.-smoothstep(.012,.038,min(m.x,m.y));
+      float ring=1.-smoothstep(.014,.041,abs(radius-.316));
+      float box=1.-smoothstep(.02,.06,.5-max(m.x,m.y));
+      col=mix(col,vec3(1.,.49,.07),.32);
+      col=mix(col,vec3(1.,.89,.51),max(box,max(ring,bars*smoothstep(.1,.21,radius))));
+    }
     gl_FragColor=vec4(col,1.);
   }
 `;
@@ -201,11 +220,14 @@ export class Chart {
       )
     );
     this.labels = flat(12, 12, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }), 0.009);
+    this.marks=new T.DataTexture(new Uint8Array(400),10,10);
     this.water = flat(
       10,
       10,
       new T.ShaderMaterial({
         uniforms: {
+          chartData:{value:this.marks},
+          target:{value:new T.Vector2(-1,-1)},
           clock: { value: 0 },
           noiseTex: { value: noise },
           obscured: { value: 0 },
@@ -250,11 +272,24 @@ export class Chart {
     const invalid = !!preview?.error;
     this.water.material.uniforms.obscured.value = Number(enemy);
     this.selection.visible = !locked && !enemy;
+    const intel=enemy?state.away:state.home;
+    const texels=this.marks.image.data;
+    texels.fill(0);
+    if(intel) intel.marks.forEach((m,k)=>{
+      if(m===MISS)texels[4*k]=255;
+      if(m===HIT)texels[4*k+1]=255;
+      if(m===SUNK)texels[4*k+2]=255;
+    });
+    this.marks.needsUpdate=true;
+    const c=enemy && state.target;
+    this.water.material.uniforms.target.value.set(c?c.x:-1,c?c.y:-1);
     this.fleet.forEach((group, i) => {
-      group.visible = !enemy;
+      const sunk=!!intel?.wrecks[i];
+      group.visible = !enemy || sunk;
+      if(!group.visible)return;
       const chosen = selected === i,
         dragging = chosen && preview;
-      const p = dragging ? preview.pose : fleet[i];
+      const p = enemy ? intel.wrecks[i] : dragging ? preview.pose : fleet[i];
       const len = SHIPS[i].length,
         w = p.vertical ? 1 : len,
         h = p.vertical ? len : 1;
@@ -263,7 +298,10 @@ export class Chart {
       group.position.set(x, 0.02, z);
       group.rotation.y = p.vertical ? Math.PI * 0.5 : 0;
       const ship = group.children[1];
-      ship.position.y = dragging ? 0.28 : 0;
+      ship.position.y = sunk ? -.071 : dragging ? 0.28 : 0;
+      ship.rotation.x=sunk?.47:0;
+      ship.rotation.z=sunk?-.055:0;
+      ship.material.color.setHex(sunk?0x6d4c47:0xffffff);
       ship.material.emissive.setHex(!chosen || locked ? 0 : invalid ? 0x872323 : 0x064558);
       if (chosen) {
         this.selection.position.set(x, 0.009, z);

@@ -1,4 +1,5 @@
 import T from './three.js';
+import { Combat } from './combat.js';
 import { SHIPS, initialFleet, randomFleet, valid, extent, rotated, conflict } from './rules.mjs';
 import { buildShips } from './ships.js';
 import { noiseMap } from './geometry.js';
@@ -15,7 +16,7 @@ const state = {
   locked: false,
   enemy: false,
   view: 'table',
-  moving: false,
+  moving: false, busy:false, target:null, armed:false,
 };
 const canvas = el('ocean'),
   game = el('game'),
@@ -68,9 +69,19 @@ function notify(message, error = false) {
 function pressed(id, v) {
   el(id).setAttribute('aria-pressed', String(v));
 }
+const deployHints=el('hints').innerHTML;
+const combatHints='<span><i></i>落空</span><b></b><span><i class="hitDot"></i>命中</span><b></b><span><i class="wreck"></i>沉没</span>';
 function paint() {
   const { fleet, selected: i, enemy, locked, preview } = state;
   game.toggleAttribute('data-enemy', enemy);
+  game.toggleAttribute('data-combat',locked);
+  el('deployment').hidden=locked;
+  el('battery').hidden=!locked;
+  for(const id of ['home','away','table','bridge','restart','guide','fit'])el(id).disabled=state.busy;
+  if(el('hints').dataset.mode!==String(locked)){
+    el('hints').innerHTML=locked?combatHints:deployHints;
+    el('hints').dataset.mode=String(locked);
+  }
   game.toggleAttribute('data-locked', locked);
   pressed('home', !enemy);
   pressed('away', enemy);
@@ -86,9 +97,10 @@ function paint() {
     b.setAttribute('aria-label', b.title);
   }
   el('confirm').querySelector('span').textContent = enemy ? '返回我方海域' : locked ? '调整布阵' : '确认部署';
-  el('hints').style.visibility = enemy || locked ? 'hidden' : '';
+  el('hints').style.visibility = enemy && !locked ? 'hidden' : '';
   el('station').querySelector('span').textContent = locked ? '部署完成 · 5 艘就位' : '拖动环顾舰桥';
   el('back').querySelector('span').textContent = locked ? '调整布阵' : '继续布阵';
+  if(locked)combat.render();
   chart.update(state);
   bridge.update(fleet);
 }
@@ -114,9 +126,15 @@ const cancelGesture = bindInput({
   notify,
   rotate,
   move,
-  fitButton: el('fit'),
+  lock:cell=>combat.lock(cell),fitButton: el('fit'),
 });
 
+const combat=new Combat(state,{paint,notify,resetZoom,cancel:cancelGesture,restart,setView});
+function restart(){
+  cancelGesture();combat.reset();
+  state.fleet=initialFleet();state.selected=0;
+  setSea(false);setView('table');
+}
 let viewAmount = 0,
   transition;
 function setView(view) {
@@ -130,7 +148,7 @@ function setView(view) {
   } else if (!transition) bridge.reset();
   pressed('table', table);
   pressed('bridge', !table);
-  state.view = view;
+  state.armed=false;state.view = view;
   state.moving = true;
   transition = {
     start: performance.now(),
@@ -150,7 +168,7 @@ function advanceView(now) {
   viewAmount = from + (to - from) * f * f * (3 - 2 * f);
   if (f >= 1) {
     transition = null;
-    state.moving = false;
+    state.moving = false; if(state.locked)combat.render();
     desk.classList.toggle('leaving', to === 1);
     desk.classList.toggle('entering', to === 0);
     el('look').hidden = to === 0;
@@ -159,7 +177,7 @@ function advanceView(now) {
 }
 function setSea(enemy) {
   cancelGesture();
-  state.enemy = enemy;
+  state.target=null; state.armed=false; state.enemy = enemy;
   resetZoom();
   paint();
 }
@@ -170,8 +188,7 @@ function resetZoom() {
 el('table').onclick = () => setView('table');
 el('bridge').onclick = () => setView('bridge');
 el('back').onclick = () => {
-  state.locked = false;
-  setSea(false);
+  if(!state.locked)setSea(false);
   setView('table');
 };
 el('home').onclick = () => setSea(false);
@@ -198,19 +215,11 @@ el('confirm').onclick = () => {
     setSea(false);
     return;
   }
-  if (state.locked) {
-    state.locked = false;
-    paint();
-    return;
-  }
   if (!valid(state.fleet)) {
     notify('请先完成合法布阵', true);
     return;
   }
-  state.locked = true;
-  resetZoom();
-  paint();
-  setView('bridge');
+  combat.begin();
 };
 
 const popup = el('popup');
@@ -222,13 +231,7 @@ function dialog(reset) {
   el('ok').textContent = reset ? '重新开始' : '知道了';
   el('ok').onclick = () => {
     popup.close();
-    if (reset) {
-      state.fleet = initialFleet();
-      state.locked = false;
-      state.selected = 0;
-      setSea(false);
-      setView('table');
-    }
+    if(reset)restart();
   };
   popup.showModal();
 }
@@ -327,6 +330,7 @@ function animate(now) {
   }
   if (!reduced.matches) time += Math.max(0, Math.min((now - last) * 0.001, 0.1));
   last = now;
+  combat.tick(now);
   advanceView(now);
   renderer.clear();
   bridge.render(renderer, time, viewAmount);

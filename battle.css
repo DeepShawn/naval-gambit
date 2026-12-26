@@ -1,0 +1,114 @@
+#battery {
+  --hot:#ff9371;
+  display:grid;
+  grid-template-rows:8% 19% 25% 36%;
+  row-gap:4%;
+  position:relative;
+}
+#battery .panel-head h2 {font-size:1.29em;white-space:nowrap;letter-spacing:.054em}
+#turnLabel {color:var(--cyan);font-size:.9em;font-weight:600;letter-spacing:.05em}
+#turnLabel:before,.radio h3 i {
+  content:'';display:inline-block;vertical-align:middle;width:.44em;height:.44em;border-radius:50%;
+  background:currentColor;box-shadow:0 0 8px currentColor;margin-right:.54em;
+}
+#battery.incoming #turnLabel {color:var(--hot)}
+.strength {display:grid;grid-template-columns:1fr 1fr;gap:4%;font-size:.9em}
+.strength>div {
+  border:1px solid #305369;background:linear-gradient(115deg,#193749,#0f2636);
+  border-radius:4px;padding:0 9%;display:flex;flex-wrap:wrap;align-items:center;
+  color:var(--cyan);font-weight:600;line-height:1;
+}
+.strength>div:last-child {color:var(--hot);border-color:#614341;background:linear-gradient(115deg,#31292f,#1f222e)}
+.strength strong {font:700 1.7em monospace;margin-left:auto}
+.strength small {margin-left:.27em;font-size:.86em;opacity:.86}
+.fleetIcons {width:100%;display:flex;align-items:center;justify-content:space-between;margin-top:-6%}
+.fleetIcons i {display:block;width:17%;height:.42em;background:currentColor;transform:skew(-18deg);border-radius:1px}
+.fleetIcons .lost {opacity:.18}
+.radio {min-height:0;border:1px solid #2c4657;border-radius:4px;background:#06131d;padding:4% 5.5%;display:flex;flex-direction:column;justify-content:space-between}
+.radio h3 {display:flex;align-items:center;gap:.52em;font-size:.86em;letter-spacing:.12em;color:#7eb9c8;font-weight:500;margin:0}
+.radio h3 i {margin-left:auto;color:#7bffd1}
+#reports {display:grid;gap:.35em;color:#adbecd;font-size:.9em}
+#reports p {line-height:1.46;white-space:nowrap}
+#reports p:first-child {color:#e7f9ff}
+#reports p.hit {color:#ffad72}
+#reports p.alert {color:#ff887b}
+.batteryBase {
+  background:radial-gradient(ellipse at 81% 47%,#223646,#0d1c29 79%);display:flex;
+  align-items:center;justify-content:space-between;padding:0 5.8%;
+  border:1px solid #3b5162;border-block-start-color:#506574;box-shadow:inset 0 0 0 3px #08151d;
+  border-radius:6px;gap:4%;min-height:0;position:relative;
+}
+.targetInfo {display:flex;flex-direction:column;gap:.54em;white-space:nowrap;align-items:start}
+.targetInfo span {font-size:.88em;letter-spacing:.09em;color:#9db4c8}
+#target {font:700 2.52em/1 'SFMono-Regular',Consolas,monospace;letter-spacing:.04em;color:#92acbd}
+#directive {font-size:.83em;color:#bbd4e2}
+.targeted #target,.targeted #directive {color:var(--amber)}
+.mechanism {
+  width:49%;aspect-ratio:1;position:relative;perspective:620px;border-radius:9%;background:#03090d;
+  box-shadow:0 1px 0 #536474,inset 0 2px 6px #000;isolation:isolate;
+}
+#fire {
+  position:absolute;inset:10%;border:4px solid #381a1c;border-radius:50%;color:white;
+  font-weight:800;letter-spacing:.17em;text-indent:.17em;font-size:1.25em;
+  text-shadow:0 1px 5px #411015;
+  background:radial-gradient(ellipse at 43% 10%,#ff9788 1%,#ff493d 35%,#e5151c 68%,#990b13 90%);
+  box-shadow:0 0 0 2px #6f7a84,0 0 0 5px #15202a,0 0 25px #ff473a91,inset 0 -5px 0 #840716,inset 0 3px 2px #ff765f;
+}
+#fire:disabled {filter:saturate(.56) brightness(.55);box-shadow:0 0 0 2px #485663,0 0 0 5px #1d2933;}
+#fire:not(:disabled):active {transform:translateY(2px) scale(.95)}
+#safety {
+  position:absolute;inset:-1%;width:102%;height:102%;border-radius:9%;flex-direction:column;gap:.17em;
+  background:linear-gradient(124deg,#4a66796b,#d6f0ff46 36%,#1830488a 37%,#061522af),#080e15a1;
+  border:2px solid #8ca9b8;box-shadow:inset 0 0 0 4px #091e2fca,0 5px 10px #0005;
+  transform-origin:50% 2%;transition:transform .25s ease-out,opacity .18s;backface-visibility:hidden;font-weight:700;
+}
+#safety::before,#safety::after {content:"";position:absolute;border-radius:2px}
+#safety::before {width:68%;height:7%;background:linear-gradient(#283747,#879aab,#1a2331);top:-5%;border:1px solid #091321}
+#safety::after {bottom:7%;width:84%;height:9%;background:repeating-linear-gradient(-60deg,#f7b54b 0,#f7b54b 7px,#171f22 7px,#171f22 14px)}
+#safety:disabled {border-color:#49616e;color:#9bafbc}
+#safety:not(:disabled){color:#ffdd90;border-color:#ddad60}
+#safety svg {transform:rotate(-90deg)}
+.armed #safety {transform:rotateX(110deg);pointer-events:none;opacity:0}
+#game[data-combat] #hints i {display:inline-block;width:.68em;height:.68em;border-radius:50%;background:#cef5ff;margin-right:.5em}
+#game[data-combat] #hints .hitDot {background:#ff7a2e;box-shadow:0 0 6px #ff5815}
+#game[data-combat] #hints .wreck {border-radius:0;background:#ad483b;transform:skew(-20deg);width:.98em}
+#game[data-combat] #coords {color:#ffcc76}
+#result {position:absolute;inset:0;display:grid;place-items:center;background:#03091261;z-index:7}
+.resultBody {
+  padding:clamp(18px,3.8vh,42px) 28px;border:1px solid #94daeb73;border-radius:8px;
+  text-align:center;background:linear-gradient(160deg,#0d2234e8,#030d19f2);width:min(90vw,420px);
+  box-shadow:0 15px 80px #0005;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+}
+.resultBody>svg {font-size:34px;color:var(--cyan)}
+.resultBody h2 {display:block;font-size:clamp(24px,4.3vh,36px);letter-spacing:.16em;margin:.28em 0 .36em}
+#statistics {font-size:14px;color:#9fbfcd;margin:8px 0 20px}
+#again {width:100%;height:48px}
+@media (max-height:640px) and (orientation:landscape) {
+  #battery {grid-template-rows:11% 15% 22% 43%;row-gap:3%}
+  #battery .fleetIcons,.radio h3 {display:none}
+  #battery .strength>div {padding:0 7%}
+  .radio {padding:2% 4%;justify-content:center}
+  #reports {gap:0}
+  #battery .targetInfo {gap:.22em}
+  #target {font-size:2em}
+  #battery .mechanism {max-width:calc(var(--u)*30)}
+}
+.compact #game #battery {
+  margin:0 2.8%;padding:0;display:grid;grid-template-columns:1fr .94fr;
+  grid-template-rows:22% 26% 46%;gap:3% 2.4%;font-size:clamp(12px,2.48vw,18px)
+}
+.compact #battery .panel-head {display:flex;grid-row:1;grid-column:1}
+.compact #battery h2 {font-size:1.04em}
+.compact #battery .strength {grid-row:2;grid-column:1;font-size:.94em}
+.compact #battery .strength>div {padding:0 7%}
+.compact #battery .strength strong {font-size:1.19em}
+.compact #battery .fleetIcons,.compact .radio h3 {display:none}
+.compact .radio {grid-row:3;grid-column:1;justify-content:center;padding:0 4%;font-size:1em}
+.compact #reports {font-size:.92em;gap:.16em}
+.compact #battery .batteryBase {grid-row:1/4;grid-column:2;flex-direction:column;justify-content:space-evenly;padding:3px}
+.compact .targetInfo {flex-direction:row;align-items:center;gap:.6em}
+.compact .targetInfo span {display:none}
+.compact #target {font-size:1.54em}
+.compact #directive {font-size:.91em}
+.compact .mechanism {width:min(80%,calc(var(--tray)*.6))}
+@media (max-width:360px) { .compact #reports {font-size:.82em} }

@@ -584,8 +584,8 @@ h2 {
 #game[data-enemy] .buttons {
   grid-template-rows: 1fr;
 }
-#game[data-locked] .panel,
-#game[data-enemy] .panel {
+#game[data-locked] #deployment,
+#game[data-enemy] #deployment {
   grid-template-rows: 9% 1fr 12%;
 }
 #game[data-locked] .ship svg,
@@ -797,8 +797,8 @@ dialog strong {
   display: none;
 }
 .compact .panel,
-.compact #game[data-locked] .panel,
-.compact #game[data-enemy] .panel {
+.compact #game[data-locked] #deployment,
+.compact #game[data-enemy] #deployment {
   display: grid;
   grid-template-rows: 1fr 34%;
   padding: 0;
@@ -1067,8 +1067,8 @@ dialog strong {
     height: 1.11em;
   }
   .compact .panel,
-  .compact #game[data-locked] .panel,
-  .compact #game[data-enemy] .panel {
+  .compact #game[data-locked] #deployment,
+  .compact #game[data-enemy] #deployment {
     margin: 0 2.7%;
   }
   dialog {

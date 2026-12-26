@@ -2,7 +2,7 @@ import { occupant, inside, conflict, SHIPS } from './rules.mjs';
 
 // Keep captured pointers together. A gesture promoted to a pinch can never
 // finish as a tap, ship move or button press when the last finger lifts.
-export function bindInput({ canvas, roster, chart, bridge, state, paint, notify, rotate, move, fitButton }) {
+export function bindInput({ canvas, roster, chart, bridge, state, paint, notify, rotate, move, lock, fitButton }) {
   const pointers = new Map();
   let gesture = null,
     tap = null;
@@ -32,7 +32,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     return { distance: Math.max(1, distance(a, b)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }
   function down(e) {
-    if (state.moving || e.button !== 0) return;
+    if (state.moving || state.busy || e.button !== 0) return;
     const button = e.target.closest('.ship');
     if (button && !editable()) return;
     const p = point(e);
@@ -99,7 +99,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
               ? occupant(state.fleet, cell) !== -1
                 ? 'grab'
                 : 'crosshair'
-              : chart.zoom > 1
+              : state.enemy && state.locked && cell ? 'crosshair' : chart.zoom > 1
                 ? 'grab'
                 : '';
       }
@@ -144,7 +144,9 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     }
     canvas.style.cursor = '';
     gesture = null;
-    if (g.type !== 'chart' || !editable()) return;
+    if(g.type!=='chart'||state.busy)return;
+    if(state.locked && state.enemy && g.start && !g.drag)lock(g.start);
+    if (!editable()) return;
     if (g.drag) {
       const preview = state.preview;
       state.preview = null;
@@ -190,7 +192,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     'wheel',
     (e) => {
       e.preventDefault();
-      if (gesture || state.moving) return;
+      if (gesture || state.moving || state.busy) return;
       if (state.view === 'bridge' || chart.contains(e.clientX, e.clientY)) {
         zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.032 : 0.0016)), e.clientX, e.clientY);
       }
@@ -199,7 +201,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
   );
   window.addEventListener('blur', cancel);
   window.addEventListener('keydown', (e) => {
-    if (document.querySelector('dialog[open]') || state.moving || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (document.querySelector('dialog[open]') || state.busy || state.moving || e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === 'Escape') {
       cancel();
       chart.resetZoom();

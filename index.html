@@ -8,10 +8,12 @@
   <title>海战棋 · Naval Gambit</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23071726'/%3E%3Cpath d='M20 7v26M12 15h16M5 22q15 21 30 0' fill='none' stroke='%235ceaf5' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./battle.css">
 </head>
 <body>
   <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
+      <symbol id="radio" viewBox="0 0 24 24"><path d="M8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol>
       <symbol id="grid" viewBox="0 0 24 24">
         <rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
       </symbol>
@@ -77,7 +79,7 @@
           <span><svg><use href="#zoom"/></svg><i class="touch">双指</i><i class="mouse">滚轮</i>缩放</span>
         </div>
       </div>
-      <aside class="panel">
+      <aside class="panel" id="deployment">
         <div class="panel-head">
           <h2><i class="slashes"></i><span id="modeName">舰队部署</span></h2>
           <div class="count"><span>已部署</span><strong>5</strong><i>/</i>5</div>
@@ -91,6 +93,33 @@
           <button id="confirm" class="primary"><span>确认部署</span><svg><use href="#go"/></svg></button>
         </div>
       </aside>
+      <aside id="battery" class="panel" hidden>
+        <div class="panel-head">
+          <h2><i class="slashes"></i><span id="round"></span></h2>
+          <span id="turnLabel"></span>
+        </div>
+        <div class="strength">
+          <div><span>我方</span><strong id="friendly"></strong><small>艘</small><div id="friendlyFleet" class="fleetIcons"></div></div>
+          <div><span>敌方</span><strong id="hostile"></strong><small>艘</small><div id="hostileFleet" class="fleetIcons"></div></div>
+        </div>
+        <div class="radio">
+          <h3><svg><use href="#radio"/></svg>战术电台<i></i></h3>
+          <div id="reports" role="log" aria-live="polite"></div>
+        </div>
+        <div class="batteryBase">
+          <div class="targetInfo">
+            <span>目标坐标</span>
+            <output id="target">—</output>
+            <small id="directive">选择敌方格子</small>
+          </div>
+          <div class="mechanism">
+            <button id="fire" aria-label="开火" disabled>开火</button>
+            <button id="safety" aria-label="掀开保险盖" disabled>
+              <svg><use href="#go"/></svg><span>保险盖</span>
+            </button>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <section id="look" aria-label="舰桥模式" hidden>
@@ -102,6 +131,13 @@
         <button id="back"><svg><use href="#grid"/></svg><span>继续布阵</span></button>
       </div>
     </section>
+    <div id="result" hidden>
+      <section class="resultBody">
+        <svg><use href="#anchor"/></svg><h2 id="resultTitle"></h2>
+        <p id="resultText"></p><p id="statistics"></p>
+        <button id="again" class="primary"><svg><use href="#undo"/></svg>再战一局</button>
+      </section>
+    </div>
     <div id="notice" role="status" hidden></div>
   </main>
 
@@ -112,9 +148,10 @@
       <p><strong>移动舰船</strong>拖动海图上的舰船，或选舰后点空格，指定最左侧或最上方的一格。舰船可相邻，不能重叠或出界。</p>
       <p><strong>旋转与布阵</strong>双击舰船或使用旋转按钮。键盘方向键移动，R 键旋转。随机布阵会重新摆放全部五艘舰船。</p>
       <p><strong>观察海域</strong>双指或滚轮缩放，放大后可从空白处拖动海图。切到舰桥，单指拖动环顾海面。</p>
-      <p><strong>确认部署</strong>阵型锁定后可在舰桥检阅舰队，随时返回调整。当前版本开放布阵与观景。</p>
+      <p><strong>开火</strong>确认部署后，点敌方海图锁定坐标，再点保险盖和红色开火按钮。点同一格可取消锁定。</p>
+      <p><strong>交战规则</strong>双方每次只打一格，命中也换人。白点表示落空，火光表示命中。整艘舰船中弹才会沉没。先击沉对方五艘舰船者获胜。</p>
     </div>
-    <p id="warning" hidden>当前阵型将重置为初始位置。</p>
+    <p id="warning" hidden>本局进度将清除，舰队恢复初始阵型。</p>
     <div class="dialog-buttons">
       <button id="cancel">取消</button>
       <button class="primary" id="ok">知道了</button>
