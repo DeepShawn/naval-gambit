@@ -123,7 +123,7 @@ export class Combat {
    Object.assign(this.state,{busy:true,armed:false,enemy:!incoming,target:cell});
    const fast=this.ui.settings.fast;
    const fly=!incoming&&!fast;
-   this.shot={side,cell,incoming,fly,start:performance.now(),impact:fast?0:incoming?620:1890,duration:fast?145:incoming?1610:2680,result:null};
+   this.shot={side,cell,incoming,fly,start:performance.now(),impact:fast?0:incoming?620:1720,duration:fast?145:incoming?1610:2790,result:null};
    el('game').toggleAttribute('data-flight',fly);
    el('flight').hidden=!fly;
    this.ui.paint();

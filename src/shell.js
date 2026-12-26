@@ -1,4 +1,5 @@
 import T from './three.js';
+import {Impact} from './impact.js';
 import { Parts, canvasTexture, seedRandom } from './geometry.js';
 import { horizon } from './horizon.js';
 import { fleetModel } from './ships.js';
@@ -31,15 +32,36 @@ function gunBattery() {
   return [base,barrels].map(p=>new T.Mesh(p.finish(),new T.MeshPhongMaterial({vertexColors:true,shininess:31})));
 }
 function shell(){
-  const p=new Parts();
-  p.cylinder(0x354459,0,0,0,.335,1.26,32);
-  p.cylinder(0xb68645,0,.634,0,.338,.092,32);
-  p.cylinder(0x665241,0,.93,0,.334,.534,32,.5);
-  p.cylinder(0xcca568,0,1.29,0,.169,.233,32,0);
-  for(const y of [-.63,-.5,.284])p.cylinder(0xf3b54d,0,y,0,.346,.078,32);
-  p.cylinder(0xf27426,0,-.709,0,.344,.082,32);
-  const object=new T.Mesh(p.finish(),new T.MeshPhongMaterial({vertexColors:true,shininess:57,specular:0x988563}));
-  const tracer=new T.Mesh(new T.CircleGeometry(.23,24),new T.MeshBasicMaterial({color:0xffec93,side:T.DoubleSide}));
+  // A turned ogive, copper driving bands and a brushed-steel jacket.
+  const profile=[[0,-.75],[.282,-.75],[.303,-.705],[.307,-.54],[.307,.35],
+    [.303,.46],[.28,.64],[.24,.81],[.177,1.01],[.095,1.197],[.052,1.26],[0,1.29]];
+  const metal=canvasTexture(512,512,c=>{
+    const rand=seedRandom(828);
+    const gradient=c.createLinearGradient(0,0,0,512);
+    gradient.addColorStop(0,'#6b7073');gradient.addColorStop(.53,'#39444c');gradient.addColorStop(1,'#27313a');
+    c.fillStyle=gradient;c.fillRect(0,0,512,512);
+    for(let i=0;i<3400;i++){
+      c.fillStyle=rand()>.5?'#bbc6d711':'#10131c21';c.fillRect(rand()*512,rand()*512,rand()*53,rand()*2);
+    }
+    for(const y of [91,163,210,370,420]){c.fillStyle='#10191c';c.fillRect(0,y,512,3)}
+    c.fillStyle='#e4ae51';c.fillRect(0,212,512,12);
+    c.fillStyle='#bcc4ba';c.font='bold 18px monospace';
+    for(let j=0;j<3;j++)c.fillText('HC   406 MM',19+171*j,345);
+  });
+  const env=canvasTexture(512,256,(c,w,h)=>{
+    const gradient=c.createLinearGradient(0,0,0,h);
+    for(const [u,color] of [[0,'#46769a'],[.32,'#c8e8fc'],[.495,'#ffbe7f'],[.505,'#253d54'],[1,'#010b11']])gradient.addColorStop(u,color);
+    c.fillStyle=gradient;c.fillRect(0,0,w,h);
+  });
+  env.mapping=T.EquirectangularReflectionMapping;
+  const object=new T.Mesh(new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),48),
+    new T.MeshPhongMaterial({map:metal,envMap:env,combine:T.MixOperation,reflectivity:.36,
+    side:T.DoubleSide,shininess:61,specular:0x92867a}));
+  const bands=new Parts();
+  for(const y of [-.625,-.548])bands.cylinder(0xc67b3b,0,y,0,.316,.05,48);
+  bands.cylinder(0xb79963,0,-.743,0,.281,.022,48);
+  object.add(new T.Mesh(bands.finish(),new T.MeshPhongMaterial({vertexColors:true,shininess:53})));
+  const tracer=new T.Mesh(new T.CircleGeometry(.159,32),new T.MeshBasicMaterial({color:0xffec93,side:T.DoubleSide}));
   tracer.rotation.x=Math.PI/2;tracer.position.y=-.757;
   object.add(tracer);return object;
 }
@@ -86,6 +108,12 @@ export class ShellCamera {
     this.wrecks=ships.map(geo=>{
       const ship=fleetModel(geo);
       ship.material.color.setHex(0x71585a);
+      ship.material.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 worldPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\n worldPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+        shader.fragmentShader='varying vec3 worldPoint;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+          '#include <clipping_planes_fragment>\n if(worldPoint.y<.16*sin(worldPoint.x*2.+worldPoint.z))discard;');
+      };
       ship.scale.setScalar(2.38);scene.add(ship);return ship;
     });
     const flareMap=glow(),fogMap=plume();
@@ -95,33 +123,21 @@ export class ShellCamera {
       scene.add(s);return s;
     };
     this.muzzle=sprite(flareMap,true);
+    this.smoke=Array.from({length:9},(_,i)=>{
+      const f=sprite(fogMap);
+      f.material.color.setHex(i%2===0?0x6c6870:0xc3afa1);
+      return f;
+    });
     this.tracer=sprite(flareMap,true);
     const random=seedRandom(878);
-    this.fog=Array.from({length:32},(_,i)=>{
+    this.fog=Array.from({length:17},(_,i)=>{
       const puff=sprite(fogMap);
-      puff.position.set((random()-.5)*117,random()*42,-90-i*5.65);
+      puff.position.set((random()-.5)*117,random()*42,-89-i*9.83);
       puff.scale.set(78+random()*72,36+random()*32,1);
       puff.material.rotation=(random()-.5)*.37;
       return puff;
     });
-    this.cloud=Array.from({length:34},(_,i)=>{
-      const p=sprite(i<17?flareMap:fogMap,i<17);
-      p.userData={x:(random()-.5)*15,y:random()*13,z:(random()-.5)*9,delay:random()*.24};
-      return p;
-    });
-    this.ring=new T.Mesh(new T.RingGeometry(.92,1,120),new T.MeshBasicMaterial({
-       color:0xb3ecff,transparent:true,depthWrite:false,side:T.DoubleSide}));
-    this.ring.rotation.x=-Math.PI/2;
-    this.ring.position.set(0,.08,-range);scene.add(this.ring);
-    const count=360;
-    this.velocity=Array.from({length:count},()=>{
-      const a=random()*Math.PI*2, r=2+random()*23;
-      return [Math.cos(a)*r,random()*35+7,Math.sin(a)*r];
-    });
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));
-    this.spray=new T.Points(geo,new T.PointsMaterial({size:.148,transparent:true,depthWrite:false}));
-    this.spray.frustumCulled=false;scene.add(this.spray);
+    this.impact=new Impact(scene,range,noise);
   }
   render(renderer,time,shot,elapsed,{flash,shake,quality=2,night=0,storm=0}) {
     const start=230, u=clamp((elapsed-start)/(shot.impact-start)), after=Math.max(0,(elapsed-shot.impact)/1000);
@@ -133,27 +149,36 @@ export class ShellCamera {
     this.gun.position.set(0,muzzle,0).addScaledVector(tangent(0),-recoil*1.2);
     this.muzzle.position.set(0,muzzle,-.5);this.muzzle.scale.setScalar(9+2*ignition);
     this.muzzle.material.opacity=flash?ignition:0;
+    this.smoke.forEach((s,i)=>{
+      s.visible=u>0&&u<.21;
+      s.position.set(Math.cos(i*2)*u*60,6+u*(12+Math.sin(i)*37),-u*(i+2)*6);
+      s.material.opacity=.58*(1-ease(u,.035,.21));
+      s.scale.setScalar(1.24+u*87);
+    });
     this.flash.intensity=flash?ignition*190:0;
     this.shell.visible=this.tracer.visible=u>0&&u<1;
     this.shell.position.copy(pos);
     this.shell.quaternion.setFromUnitVectors(axis,dir);
     this.tracer.position.copy(pos).addScaledVector(dir,-.82);
-    this.tracer.scale.setScalar(1.32);
+    this.tracer.scale.setScalar(1.045);
     this.tracer.material.opacity=.74;
     c.position.copy(pos).addScaledVector(dir,-3.4-1.35*follow-2.15*dive);
     c.position.x=5.52*(1-follow)+1.63*follow+5*dive;
     c.position.y+=1.72+2.53*(1-follow)+dive*13+after*5;
     c.position.z+=4.8*(1-follow)+13*dive+after*6;
     const aim=pos.clone().addScaledVector(dir,follow*1.3*(1-dive));
-    aim.y+=.08*follow+.97*dive+after*4-2.23*(1-follow);
+    aim.y+=.08*follow+.97*dive+Math.min(3.8,after*11)-2.23*(1-follow);
     c.lookAt(aim);
-    if(shake)c.rotateZ(.045*recoil);
+    if(shake){
+       c.rotateZ(.045*recoil);
+       if(shot.result)c.rotateX(.018*Math.exp(-after*8)*Math.sin(after*68));
+    }
     c.fov=55+9*(1-follow)+Math.max(0,.94-c.aspect)*42;c.updateProjectionMatrix();
-    const result=shot.result,hit=result?.hit||false;
+    const result=shot.result;
     this.wrecks.forEach((ship,i)=>{
       ship.visible=result?.sunk===i;
       if(!ship.visible)return;
-      ship.position.set(0,-after*1.89,-range);
+      ship.position.set(0,-after*1.26,-range);
       ship.rotation.set(.23+after*.635,.38,-.22*after);
     });
     this.fog.forEach((s,i)=>{
@@ -161,41 +186,12 @@ export class ShellCamera {
       s.material.color.setRGB(.68-night*.42,.745-night*.391,.8-night*.29);
       s.material.opacity=(quality===0?.7:.51)*(1-ease(u,.77,1)*.76);
     });
-    this.explosion(after,!!result,hit,quality);
+    this.impact.update(c,shot.result,after,quality,night);
     const uniforms=this.backdrop.material.uniforms;
     uniforms.time.value=time;
     if(uniforms.night){uniforms.night.value=night;uniforms.storm.value=storm;uniforms.quality.value=quality;}
     const label=coordinate(shot.cell)+'  ·  '+(result?shot.message:elapsed<start?'主炮发射':u<.42?'炮弹追踪':'穿越雾区');
     if(this.caption.textContent!==label)this.caption.textContent=label;
     renderer.render(this.scene,c);
-  }
-  explosion(t,visible,hit,quality){
-    this.ring.visible=this.spray.visible=visible;
-    this.ring.scale.setScalar(.2+t*19);
-    this.ring.material.opacity=clamp(1-t*1.4);
-    this.cloud.forEach((p,i)=>{
-      const flame=i<17;
-      const {x,y,z,delay}=p.userData;
-      const a=t-delay*.72;
-      p.visible=visible && a>0 && (!flame||hit) && (quality>0||i%2===0);
-      if(!p.visible)return;
-      const f=1-Math.exp(-a*6);
-      p.position.set(x*f*(hit?.86:.4),Math.max(0,y*f-a*a*5)+(hit?1:0),-range+z*f);
-      p.scale.setScalar((flame?10:15)*(.23+f));
-      if(!hit)p.scale.set(3*f+1,12*f+1,1);
-      p.material.opacity=flame?clamp(1.1-a*1.4):clamp(.61-a*.54);
-      if(!flame)p.material.color.setHex(hit?0x403333:0xcbeaff);
-    });
-    if(!visible)return;
-    const positions=this.spray.geometry.attributes.position;
-    const count=[84,190,360][quality];
-    for(let i=0;i<count;i++){
-      const [x,y,z]=this.velocity[i];
-      positions.setXYZ(i,x*t,Math.max(0,t*y-33*t*t),-range+z*t);
-    }
-    this.spray.geometry.setDrawRange(0,count);
-    positions.needsUpdate=true;
-    this.spray.material.color.setHex(hit?0xffaf43:0xf2fbff);
-    this.spray.material.opacity=clamp(1.38-t*1.5);
   }
 }

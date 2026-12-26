@@ -16,7 +16,7 @@ const water = `
   varying vec2 p;
   uniform sampler2D noiseTex, chartData;
   uniform vec2 target;
-  uniform float clock, obscured;
+  uniform float clock, obscured, quality;
   float noise(vec2 x) {
     vec2 i=floor(x), f=fract(x);
     return texture2D(noiseTex,(i+f*f*(3.-2.*f)+.5)/256.).r;
@@ -44,8 +44,11 @@ const water = `
     vec2 local=fract(p)-.5;
     float radius=length(local);
     if(obscured>.5) {
-      float fog = .55*noise(q*.54+t*.25)+.28*noise(q*1.36-t*.24)+.17*noise(q*3.23+t*.41);
-      col = mix(col,vec3(.45,.56,.66),fog*1.17*(1.-data.b));
+      float drift = noise(q*.54+t*.25);
+      float fog = .51*drift+.29*noise(q*1.36-t*.24+drift)+.20*noise(q*3.23+t*.41);
+      if(quality>.5)fog+=.108*(noise(q*7.2+fog-t*.13)-.5);
+      float gap = data.b*(1.-smoothstep(.39,.68,radius+fog*.27-.14));
+      col = mix(col,vec3(.45,.56,.66),fog*1.17*(1.-gap));
     }
     vec2 d=abs(fract(p+.5)-.5), pix=fwidth(p);
     vec2 dist=d/max(vec2(.0001),pix);
@@ -86,13 +89,22 @@ const fires = `
       float a=(1.-smoothstep(.025,.059,d))*(1.-smoothstep(.19,.31,length(q)));
       gl_FragColor=vec4(.99,.45,.28,a*.96);return;
    }
-   vec2 f=fract(p);
-   float eddy=texture2D(noiseTex,(p*4.+vec2(0.,clock*1.8))/256.).g;
-   q.x+=.09*(eddy-.5)-.045*sin(p.y*5.+clock*3.);
-   float flame=length(q*vec2(1.41,1.05-eddy*.32));
-   float core=1.-smoothstep(.07,.26,flame);
-   float aura=1.-smoothstep(.03,.45,flame);
-   gl_FragColor=vec4(1.,.19+.73*core,.04+.36*core,aura);
+   // Flow is clipped to the hit cell, even in a strong crosswind.
+   vec2 flow=p*vec2(6.3,4.2)+vec2(-clock*.57,clock*2.71);
+   float a=texture2D(noiseTex,flow/256.).g;
+   float b=texture2D(noiseTex,(flow*2.43+a)/256.).b;
+   float c=texture2D(noiseTex,(flow*4.3+b)/256.).r;
+   float eddy=.51*a+.31*b+.18*c-.5;
+   float lift=.16-q.y;
+   float drift=q.x+eddy*.19-lift*lift*.29;
+   float radius=length(vec2(drift*1.65,(lift-.14)*.9));
+   float heat=1.04-radius*2.75+eddy*.86;
+   vec3 col=mix(vec3(.72,.08,.006),vec3(1.3,.47,.018),smoothstep(.12,.65,heat));
+   col=mix(col,vec3(1.5,1.26,.62),smoothstep(.46,.85,heat));
+   float soot=(1.-smoothstep(.08,.39,abs(drift-eddy*.27)))*smoothstep(.21,.43,lift)*(.84+eddy);
+   float cut=1.-smoothstep(.36,.49,max(abs(q.x),abs(q.y)));
+   float flame=smoothstep(-.08,.24,heat);
+   gl_FragColor=vec4(mix(vec3(.134,.15,.169)+eddy*.24,col,flame),cut*max(flame,soot));
  }
 `;
 const highlight = `
@@ -248,7 +260,7 @@ export class Chart {
       10,
       new T.ShaderMaterial({
         uniforms: {
-          chartData:{value:this.marks},
+          chartData:{value:this.marks},quality:{value:2},
           target:{value:new T.Vector2(-1,-1)},
           clock: { value: 0 },
           noiseTex: { value: noise },
