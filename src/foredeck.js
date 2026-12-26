@@ -199,5 +199,14 @@ export function foredeck() {
   turret.position.set(0, 0, -31.6);
   turret.rotation.y = -0.218;
   group.add(turret);
-  return group;
+  // Fit the forecastle into the 19.6 metres between the stem and bridge.
+  // The waist and stern run beneath and behind the superstructure.
+  group.scale.set(7 / 8.42, 1, 19.6 / 63);
+  group.position.set(0, 7 - 2.54, 8 + 69 * group.scale.z);
+  turret.scale.z = 1.64;
+  const aft = new T.Mesh(new T.BoxGeometry(14, 8, 32.4), new T.MeshPhongMaterial({ color: plate }));
+  aft.position.set(0, 3, 43.8);
+  const vessel = new T.Group();
+  vessel.add(group, aft);
+  return vessel;
 }

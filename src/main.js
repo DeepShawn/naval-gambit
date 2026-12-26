@@ -7,7 +7,8 @@ import { preferences, bindSettings } from './settings.js';
 import { Weather } from './weather.js';
 import { Radio } from './audio.js';
 import { Combat } from './combat.js';
-import { SHIPS, initialFleet, randomFleet, valid, extent, rotated, conflict } from './rules.mjs';
+import { SHIPS, emptyFleet, randomFleet, valid, extent, rotationCandidate, conflict } from './rules.mjs';
+import { lastFleet, rememberFleet } from './deployment.mjs';
 import { buildShips } from './ships.js';
 import { noiseMap } from './geometry.js';
 import { Bridge } from './bridge.js';
@@ -17,7 +18,8 @@ import { bindInput, bindGyro } from './input.js';
 
 const el = (id) => document.getElementById(id);
 const state = {
-  fleet: initialFleet(),
+  fleet: emptyFleet(),
+  vertical: SHIPS.map(() => false),
   selected: 0,
   preview: null,
   locked: false,
@@ -42,7 +44,7 @@ renderer.autoClear = false;
 const ships = buildShips(),
   noise = noiseMap();
 const bridge = new Bridge(ships, noise, el('glass')),
-  chart = new Chart(ships, noise, el('chart'));
+  chart = new Chart(buildShips(true), noise, el('chart'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const flight = new ShellCamera(ships, noise),
@@ -61,7 +63,7 @@ const buttons = SHIPS.map(({ name, length }, i) => {
   b.innerHTML =
     '<span class="ship-name">' +
     name +
-    '<small></small></span><span class="ship-length">' +
+    '<small></small></span><span class="ship-length" aria-hidden="true">' +
     '<i></i>'.repeat(length) +
     '</span>';
   b.prepend(miniatures[i]);
@@ -88,6 +90,7 @@ function notify(message, error = false) {
 function pressed(id, v) {
   el(id).setAttribute('aria-pressed', String(v));
 }
+let remembered = lastFleet();
 const deployHints = el('hints').innerHTML;
 const combatHints =
   '<span><i></i>落空</span><b></b><span><i class="hitDot"></i>命中</span><b></b><span><i class="wreck"></i>沉没</span>';
@@ -96,7 +99,8 @@ function paint() {
   game.toggleAttribute('data-enemy', enemy);
   game.toggleAttribute('data-combat', locked);
   game.toggleAttribute('data-dragging', !!preview);
-  el('clearance').textContent = preview?.error || '斜纹区禁放，斜角也需空一格';
+  el('clearance').textContent =
+    preview?.error || (fleet.some((p, j) => p && i !== j) ? '斜纹区禁放，斜角也需空一格' : '松手放到青色框内');
   el('clearance').classList.toggle('unsafe', !!preview?.error);
   el('deployment').hidden = locked;
   el('battery').hidden = !locked;
@@ -109,48 +113,87 @@ function paint() {
   game.toggleAttribute('data-locked', locked);
   pressed('home', !enemy);
   pressed('away', enemy);
+  const ready = fleet.filter(Boolean).length;
+  const remaining = SHIPS.length - ready;
+  game.toggleAttribute('data-empty', !ready && !enemy && !locked);
+  const current = preview?.pose || fleet[i];
   el('coords').textContent = enemy
     ? '未知'
     : preview?.error === '超出海域'
       ? '—'
-      : extent(i, preview?.pose || fleet[i]);
+      : current
+        ? extent(i, current)
+        : SHIPS[i].callSign + ' · ' + (state.vertical[i] ? '竖放' : '横放');
   el('coords').style.color = preview?.error ? '#ffb18e' : '';
-  el('modeName').textContent = combat.duo ? combat.player() + '布阵' : '舰队部署';
-  for (let k = 0; k < buttons.length; k++) {
-    const b = buttons[k],
-      s = SHIPS[k];
-    b.setAttribute('aria-pressed', String(!locked && !enemy && k === i));
+  el('modeName').textContent = combat.duo ? combat.player() + '船坞' : '舰队船坞';
+  el('count').textContent = ready + ' / ' + SHIPS.length + ' 就位';
+  el('clearFleet').disabled = !ready;
+  el('reuse').hidden = combat.duo;
+  el('reuse').disabled = !remembered;
+  el('reuse').title = remembered ? '恢复上次单人开战时的阵型' : '单人开战后自动记住本次布阵';
+  el('turn').title = (current?.vertical ?? state.vertical[i]) ? '改为横放' : '改为竖放';
+  for (const [k, b] of buttons.entries()) {
+    const ship = SHIPS[k],
+      pose = k === i && preview && !preview.error ? preview.pose : fleet[k];
+    b.setAttribute('aria-pressed', String(!locked && !enemy && i === k));
+    b.dataset.placed = String(!!fleet[k]);
     b.disabled = enemy || locked;
-    b.querySelector('small').textContent = extent(
-      k,
-      k === i && preview && !preview.error ? preview.pose : fleet[k]
-    ).replaceAll(' ', '');
-    b.title = s.name + ' · ' + s.length + ' 格 · ' + extent(k, fleet[k]);
+    const at = pose ? extent(k, pose).replaceAll(' ', '') : '待部署';
+    b.querySelector('small').textContent = ship.callSign + ' · ' + at;
+    b.title = ship.callSign + '号 · ' + ship.name + ' · ' + ship.length + ' 格 · ' + at;
     b.setAttribute('aria-label', b.title);
   }
+  el('confirm').disabled = !enemy && (!valid(fleet) || locked);
   el('confirm').querySelector('span').textContent = enemy
     ? '返回我方海域'
-    : combat.duo
-      ? combat.player() + '就绪'
-      : '确认部署';
+    : remaining
+      ? '还差 ' + remaining + ' 艘'
+      : combat.duo
+        ? combat.player() + '就绪'
+        : '开战';
   el('hints').style.visibility = enemy && !locked ? 'hidden' : '';
-  el('station').querySelector('span').textContent = locked ? '部署完成 · 5 艘就位' : '拖动环顾舰桥';
-  el('back').querySelector('span').textContent = locked ? '调整布阵' : '继续布阵';
+  el('station').querySelector('span').textContent = ready ? '己方 ' + ready + ' 艘就位' : '舰船正在船坞待命';
+  el('back').querySelector('span').textContent = locked ? '返回海图桌' : '继续布阵';
   if (locked) combat.render();
   chart.update(state);
   damage.update(state.home);
-  bridge.update(fleet, state.home);
+  bridge.update(fleet, state.home, state.away);
 }
-function move(i, pose) {
+function move(i, pose, rotating = false) {
+  if (state.locked || state.enemy || state.moving || state.busy) return;
   const message = conflict(state.fleet, i, pose, true);
-  if (message) notify(message + '，已保留原位', true);
-  else state.fleet[i] = pose;
+  const previous = state.fleet[i];
+  if (message) {
+    notify(message + (previous ? '，已保留原位' : '，已返回船坞'), true);
+    if (rotating && !reduced.matches) chart.reject(i);
+  } else {
+    state.fleet[i] = pose;
+    state.vertical[i] = pose.vertical;
+    if (!previous) {
+      const next = state.fleet.indexOf(null);
+      if (next >= 0) state.selected = next;
+    }
+  }
   paint();
 }
 function rotate() {
-  const pose = rotated(state.fleet, state.selected);
-  if (pose) move(state.selected, pose);
-  else notify('旋转后需与其他舰船相隔一格', true);
+  const i = state.selected;
+  const pose = rotationCandidate(state.fleet, i);
+  if (pose) move(i, pose, true);
+  else {
+    state.vertical[i] = !state.vertical[i];
+    paint();
+  }
+}
+function replaceFleet(fleet) {
+  cancelGesture();
+  resetZoom();
+  state.fleet = fleet;
+  state.selected = 0;
+  state.vertical = fleet.map((p) => p?.vertical ?? false);
+  state.preview = null;
+  el('notice').hidden = true;
+  paint();
 }
 const gyro = bindGyro(el('gyro'), bridge, notify);
 const cancelGesture = bindInput({
@@ -173,6 +216,7 @@ const combat = new Combat(state, {
   damage,
   weather,
   audio,
+  receive: () => bridge.stations.receive(),
   notify,
   resetZoom,
   cancel: cancelGesture,
@@ -183,11 +227,13 @@ function restart() {
   cancelGesture();
   fade.clear();
   flying = null;
+  flight.clearWreck();
   combat.reset();
   weather.clear();
   audio.stopSpeech();
   audio.ambience(0, false);
-  state.fleet = initialFleet();
+  state.fleet = emptyFleet();
+  state.vertical = SHIPS.map(() => false);
   state.selected = 0;
   setSea(false);
   setView('table');
@@ -208,9 +254,10 @@ function setView(view) {
   state.armed = !!(table && settings.fast && state.target);
   state.view = view;
   state.moving = true;
+  desk.inert = true;
   transition = {
     start: performance.now(),
-    duration: settings.fast || reduced.matches ? 1 : 810,
+    duration: settings.fast || reduced.matches ? 1 : 600,
     from: viewAmount,
     to: table ? 0 : 1,
   };
@@ -227,6 +274,7 @@ function advanceView(now) {
   if (f >= 1) {
     transition = null;
     state.moving = false;
+    desk.inert = to === 1;
     if (state.locked) combat.render();
     desk.classList.toggle('leaving', to === 1);
     desk.classList.toggle('entering', to === 0);
@@ -255,6 +303,10 @@ el('back').onclick = () => {
 el('home').onclick = () => setSea(false);
 el('away').onclick = () => setSea(true);
 el('fit').onclick = resetZoom;
+el('overview').onclick = () => {
+  bridge.toggleOverview();
+  gyro.rebase();
+};
 el('recenter').onclick = () => {
   bridge.reset();
   gyro.rebase();
@@ -263,14 +315,13 @@ el('turn').onclick = () => {
   cancelGesture();
   rotate();
 };
-el('shuffle').onclick = () => {
-  cancelGesture();
-  resetZoom();
-  state.fleet = randomFleet();
-  state.selected = 0;
-  paint();
+el('shuffle').onclick = () => replaceFleet(randomFleet());
+el('clearFleet').onclick = () => replaceFleet(emptyFleet());
+el('reuse').onclick = () => {
+  if (!combat.duo && remembered) replaceFleet(remembered.map((p) => ({ ...p })));
 };
 el('confirm').onclick = () => {
+  if (state.locked || state.moving || state.busy) return;
   cancelGesture();
   if (state.enemy) {
     setSea(false);
@@ -280,6 +331,7 @@ el('confirm').onclick = () => {
     notify('请先完成合法布阵', true);
     return;
   }
+  if (!combat.duo && rememberFleet(state.fleet)) remembered = lastFleet();
   combat.begin();
 };
 
@@ -304,6 +356,7 @@ el('dismiss').onclick = el('cancel').onclick = () => popup.close();
 const bearing = el('bearing').getContext('2d');
 let heading;
 function compass() {
+  pressed('overview', bridge.overview);
   const deg = Math.round((((((-bridge.yaw * 180) / Math.PI) % 360) + 360) % 360) * 4) / 4;
   if (heading === deg) return;
   heading = deg;
@@ -351,12 +404,12 @@ function resize() {
     tray = 0;
   const bottom = height * (compact ? 0.021 : shallow ? 0.023 : 0.038) + safe('b');
   if (compact) {
-    tray = Math.max(108, Math.min(height * 0.174, usable * 0.36, 202));
+    tray = Math.max(135, Math.min(height * 0.216, usable * 0.46, 226));
     dw = Math.min(usable * 0.995, (height * 0.8 - tray) * 1.24);
-    dh = Math.min(height * 0.785, dw * 1.06 + tray + 44);
+    dh = Math.min(height * 0.815, dw * 0.98 + tray + 48);
   } else {
-    dh = Math.min(height * (shallow ? 0.752 : 0.695), usable / (shallow ? 2.31 : 2.02));
-    dw = dh * (shallow ? 2.22 : 1.929);
+    dh = Math.min(height * (shallow ? 0.817 : 0.735), usable / (shallow ? 2.13 : 1.82));
+    dw = dh * (shallow ? 2.08 : 1.765);
   }
   const top = h - dh - bottom;
   const vars = {
@@ -366,7 +419,7 @@ function resize() {
     'desk-h': dh,
     u: dh / 100,
     tray,
-    'panel-w': dh * (shallow ? 0.765 : 0.571),
+    'panel-w': dh * (shallow ? 0.824 : 0.56),
   };
   for (const [name, value] of Object.entries(vars)) game.style.setProperty('--' + name, value + 'px');
   tune(w, h);
@@ -433,6 +486,7 @@ function animate(now) {
     fade.snapshot(renderer, now);
     renderer.clear();
   }
+  if (flying && !shot) flight.clearWreck();
   flying = shot;
   if (shot) track(shot, Math.max(0, now - shot.start), quality);
   else drawBridge(now, quality);

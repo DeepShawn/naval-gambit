@@ -16,7 +16,7 @@ const plan = `
 const water = `
   varying vec2 p;
   uniform sampler2D noiseTex, chartData;
-  uniform vec2 target;
+  uniform vec2 target,focus;
   uniform float clock, obscured, quality;
   uniform vec4 hulls[5];
   float noise(vec2 x) {
@@ -88,6 +88,11 @@ const water = `
       vec3 bank=mix(vec3(.162,.234,.279),vec3(.636,.703,.73),smoothstep(.24,.82,fog));
       bank+=.14*(mid-noise(q*1.36-t*.24+drift-.225));
       col=mix(col,bank,(.25+.61*fog)*(1.-gap));
+    }
+    vec2 axis=abs(floor(p)-focus);
+    if(focus.x>=0.&&min(axis.x,axis.y)<.25){
+      col+=vec3(.041,.176,.196)*(max(axis.x,axis.y)<.25?.93:.49);
+      if(max(axis.x,axis.y)<.25)col+=vec3(.14,.72,.78)*smoothstep(.41,.47,max(abs(local.x),abs(local.y)));
     }
     vec2 d=abs(fract(p+.5)-.5), pix=fwidth(p);
     vec2 dist=d/max(vec2(.0001),pix);
@@ -161,7 +166,8 @@ const highlight = `
     float frame = 1.-smoothstep(.018,.018+width,abs(d-.04));
     float corner = step(max(dist.x,dist.y),.21)*(1.-smoothstep(.04,.04+width,abs(d-.044)));
     vec3 col = tint + (frame + corner)*.27;
-    gl_FragColor=vec4(col,.21+.29*exp(-d*9.)+.44*frame+.76*corner);
+    float stripes=step(.7,tint.r)*(1.-smoothstep(.16,.26,abs(fract((q.x+q.y)*4.)-.5)));
+    gl_FragColor=vec4(col,.18+.29*exp(-d*9.)+.51*frame+.76*corner+.36*stripes);
   }
 `;
 
@@ -256,6 +262,29 @@ function createMarkings(narrow) {
   tex.anisotropy = 4;
   return tex;
 }
+// A single cached atlas lets us magnify the two active coordinates
+// without redrawing or uploading the large chart texture on pointermove.
+function axisLabels() {
+  const atlas = canvasTexture(128 * SIZE, 256, (c, w, h) => {
+    c.fillStyle = '#11535e';
+    c.fillRect(0, 0, w, h);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ddffff';
+    c.font = 'bold 114px Arial, sans-serif';
+    for (let i = 0; i < SIZE; i++) {
+      c.fillText(String.fromCharCode(65 + i), i * 128 + 64, 70);
+      c.fillText(String(i + 1), i * 128 + 64, 198, 112);
+    }
+  });
+  atlas.repeat.set(1 / SIZE, 0.5);
+  return [atlas, atlas.clone()].map((map, i) => {
+    map.offset.y = i === 0 ? 0.5 : 0;
+    const plaque = flat(0.64, 0.502, new T.MeshBasicMaterial({ map }), 0.017);
+    plaque.visible = false;
+    return plaque;
+  });
+}
 function contactTexture() {
   return canvasTexture(256, 96, (c) => {
     c.translate(128, 48);
@@ -310,6 +339,7 @@ export class Chart {
           hulls: { value: SHIPS.map(() => new T.Vector4()) },
           quality: { value: 2 },
           target: { value: new T.Vector2(-1, -1) },
+          focus: { value: new T.Vector2(-1, -1) },
           clock: { value: 0 },
           noiseTex: { value: noise },
           obscured: { value: 0 },
@@ -333,7 +363,8 @@ export class Chart {
       0.18
     );
     this.fire.renderOrder = 6;
-    this.scene.add(this.labels, this.water, this.fire);
+    this.axis = axisLabels();
+    this.scene.add(this.labels, this.water, this.fire, ...this.axis);
     const shadow = new T.MeshBasicMaterial({ map: contactTexture(), transparent: true, depthWrite: false });
     this.fleet = ships.map((geometry, i) => {
       const root = new T.Group(),
@@ -345,7 +376,6 @@ export class Chart {
       shade.position.z = 0.155;
       shade.renderOrder = 2;
       root.add(shade, ship);
-      this.scene.add(root);
       return root;
     });
     this.selection = flat(
@@ -367,13 +397,13 @@ export class Chart {
     const { fleet, selected, preview, enemy, locked } = state;
     const invalid = !!preview?.error;
     this.water.material.uniforms.obscured.value = Number(enemy);
-    this.selection.visible = !locked && !enemy;
+    this.selection.visible = !locked && !enemy && !!(preview || fleet[selected]);
     const intel = enemy ? state.away : state.home;
     const texels = this.marks.image.data;
     texels.fill(0);
     if (!locked && !enemy && preview) {
       fleet.forEach((p, i) => {
-        if (i === selected) return;
+        if (i === selected || !p) return;
         const line = cells(i, p);
         for (const c of [...line, ...perimeter(line)]) texels[4 * key(c) + 3] = 127;
       });
@@ -391,9 +421,12 @@ export class Chart {
     this.marks.needsUpdate = true;
     const c = enemy && state.target;
     this.water.material.uniforms.target.value.set(c ? c.x : -1, c ? c.y : -1);
+    this.emphasize();
     this.fleet.forEach((group, i) => {
       const sunk = !!intel?.wrecks[i];
-      group.visible = !enemy || sunk;
+      group.visible = enemy ? sunk : !!(fleet[i] || (selected === i && preview));
+      if (group.visible && !group.parent) this.scene.add(group);
+      if (!group.visible) group.removeFromParent();
       const hull = this.water.material.uniforms.hulls.value[i];
       hull.set(0, 0, 0, 0);
       if (!group.visible) return;
@@ -409,7 +442,10 @@ export class Chart {
       if (!dragging) hull.set(x + half, z + half, len, Number(p.vertical));
       group.rotation.y = p.vertical ? Math.PI * 0.5 : 0;
       const ship = group.children[1];
-      ship.position.y = sunk ? -0.042 : dragging ? 0.28 : 0;
+      ship.position.y = sunk ? -0.042 : dragging ? 0.039 : 0;
+      group.userData.lift = dragging ? preview.lift : 0;
+      group.userData.anchor = [x, z];
+
       group.userData.bobbing = !sunk && !dragging;
       ship.rotation.x = sunk ? 0.47 : 0;
       ship.rotation.z = sunk ? -0.055 : 0;
@@ -422,6 +458,25 @@ export class Chart {
         this.selection.material.uniforms.tint.value.set(...(invalid ? [1, 0.166, 0.12] : [0.01, 0.91, 1]));
       }
     });
+  }
+  point(cell) {
+    const u = this.water.material.uniforms.focus.value;
+    u.set(cell?.x ?? -1, cell?.y ?? -1);
+    this.emphasize();
+  }
+  emphasize() {
+    const { focus, target } = this.water.material.uniforms;
+    const { x, y } = focus.value.x >= 0 ? focus.value : target.value;
+    const [column, row] = this.axis;
+    column.visible = row.visible = x >= 0;
+    if (x < 0) return;
+    column.material.map.offset.x = x / SIZE;
+    row.material.map.offset.x = y / SIZE;
+    column.position.set(x - 4.5, 0.017, -5.25);
+    row.position.set(-5.316, 0.017, y - 4.47);
+  }
+  reject(i) {
+    this.fleet[i].userData.rejected = performance.now();
   }
   resize(width, height) {
     this.width = width;
@@ -437,13 +492,14 @@ export class Chart {
     this.resetZoom();
   }
   resetZoom() {
+    this.point(null);
     this.zoom = 1;
     this.offset.set(0, 0);
   }
   magnify(factor, x, y) {
     const old = this.zoom,
       r = this.rect;
-    this.zoom = T.MathUtils.clamp(old * factor, 1, 2.35);
+    this.zoom = T.MathUtils.clamp(old * factor, 1, 2.5);
     const delta = 1 - this.zoom / old;
     this.offset.x += delta * (x - r.left - r.width / 2 - this.offset.x);
     this.offset.y += delta * (y - r.top - r.height / 2 - this.offset.y);
@@ -461,10 +517,12 @@ export class Chart {
     const r = this.rect,
       width = this.width,
       height = this.height;
-    const distance = 38,
-      sizeX = r.width / 13.49,
-      cos = T.MathUtils.clamp(r.height / (11.9 * sizeX), 0.52, 0.965);
-    const a = Math.acos(cos) + transition * 0.58;
+    // The 12-unit table represents 1.4 m. A fixed 1.8 m eye height and
+    // a 75 degree downward view keep the far row close to the near row.
+    const cos = Math.cos(Math.PI / 12);
+    const distance = (1.8 * 12) / 1.4 / cos;
+    const sizeX = Math.min(r.width / (this.narrow ? 12.42 : 12.7), r.height / 9.08);
+    const a = Math.PI / 12 + transition * 0.76;
     const zoom = 1 + (this.zoom - 1) * (1 - transition);
     const scale = sizeX * zoom;
     const k = Math.sin(a) / distance;
@@ -473,7 +531,9 @@ export class Chart {
     cam.position.set(0, Math.cos(a) * distance, Math.sin(a) * distance);
     cam.lookAt(0, 0, 0);
     cam.aspect = width / height;
-    cam.fov = (2 * Math.atan(height / (2 * distance * scale)) * 180) / Math.PI;
+    const angle = 2 * Math.atan(height / (2 * distance * sizeX));
+    cam.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(angle), 45, 75);
+    cam.zoom = (zoom * Math.tan(T.MathUtils.degToRad(cam.fov) / 2)) / Math.tan(angle / 2);
     cam.updateProjectionMatrix();
     const m = cam.projectionMatrix.elements;
     m[5] *= yScale / sizeX;
@@ -514,6 +574,23 @@ export class Chart {
       ship.rotation.z = 0.007 * Math.cos(time * 0.83 + i * 1.7);
     });
     this.project(transition);
+    const now = performance.now();
+    for (const group of this.fleet) {
+      if (!group.visible) continue;
+      const { anchor, lift, rejected } = group.userData;
+      group.position.set(anchor[0], 0.02, anchor[1]);
+      // Only the raised model moves with the finger. The snap outline,
+      // cell labels, validation and actual drop all use the same ray.
+      if (lift) {
+        const q = group.position.clone().project(this.camera);
+        q.y += (2 * lift) / this.height;
+        group.position.copy(q.unproject(this.camera));
+      }
+      if (rejected && now - rejected < 270) {
+        const t = (now - rejected) / 270;
+        group.position.x += Math.sin(6 * Math.PI * t) * 0.14 * (1 - t);
+      }
+    }
     renderer.clearDepth();
     if (this.zoom > 1 && transition === 0) {
       const r = this.rect;

@@ -29,7 +29,12 @@ export function bindSettings(settings, combat, guide) {
     el('modeLabel').textContent = choices.find((b) => b.dataset.mode === settings.mode).textContent;
   }
   function needsReset() {
-    return mode !== settings.mode && (combat.game !== null || combat.first !== null);
+    // A private solo formation must not carry into shared-device play.
+    const changingPlayers = (mode === 'duo') !== combat.duo;
+    return (
+      mode !== settings.mode &&
+      (combat.game !== null || combat.first !== null || (changingPlayers && combat.state.fleet.some(Boolean)))
+    );
   }
   function select(value) {
     mode = value;

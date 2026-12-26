@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#071321">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>海战棋 · Naval Gambit</title>
+  <title>雾海指挥 · Naval Gambit</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23071726'/%3E%3Cpath d='M20 7v26M12 15h16M5 22q15 21 30 0' fill='none' stroke='%235ceaf5' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./battle.css">
@@ -18,6 +18,7 @@
       <symbol id="grid" viewBox="0 0 24 24">
         <rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
       </symbol>
+      <symbol id="overviewIcon" viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M3 15v5h5m8 0h5v-5M7 12h10m-3-3 3 3-3 3M10 9l-3 3 3 3"/></symbol>
       <symbol id="binoculars" viewBox="0 0 24 24">
         <path d="M2 15.5 5 6h5l.8 9.5m2.4 0L14 6h5l3 9.5M6 6V4h3v2m6 0V4h3v2M10 9h4m-4 4h4"/><circle cx="6.4" cy="16" r="4.4"/><circle cx="17.6" cy="16" r="4.4"/>
       </symbol>
@@ -56,10 +57,10 @@
           <circle cx="34" cy="20.5" r="4" stroke="currentColor" stroke-width="3.1" fill="none"/>
           <path d="m12 38 11 2-8 8zm44 0-11 2 8 8zM28 50l6 8 6-8" fill="currentColor"/>
         </svg>
-        <h1>海战棋<small>NAVAL GAMBIT</small></h1>
+        <h1>雾海指挥<small>NAVAL GAMBIT</small></h1>
       </div>
       <nav aria-label="视角">
-        <button id="table" aria-pressed="true"><svg><use href="#grid"/></svg>战术桌</button>
+        <button id="table" aria-pressed="true"><svg><use href="#grid"/></svg>海图桌</button>
         <button id="bridge" aria-pressed="false"><svg><use href="#binoculars"/></svg>舰桥</button>
       </nav>
       <div class="utilities">
@@ -69,7 +70,7 @@
       </div>
     </header>
 
-    <section id="desk" aria-label="战术桌">
+    <section id="desk" aria-label="海图桌">
       <div class="map">
         <div class="mapbar">
           <div class="tabs" role="group" aria-label="海域">
@@ -81,23 +82,25 @@
         </div>
         <div id="chart" aria-label="十乘十海图，列 A 到 J，行 1 到 10"></div>
         <div id="hints">
-          <span><svg><use href="#drag"/></svg>拖动移舰</span><b></b>
-          <span><svg><use href="#rotate"/></svg>双击旋转</span><b></b>
+          <span><svg><use href="#drag"/></svg>从船坞拖入</span><b></b>
+          <span><svg><use href="#rotate"/></svg>点舰旋转</span><b></b>
           <span><svg><use href="#zoom"/></svg><i class="touch">双指</i><i class="mouse">滚轮</i>缩放</span>
         </div>
       </div>
       <aside class="panel" id="deployment">
         <div class="panel-head">
-          <h2><i class="slashes"></i><span id="modeName">舰队部署</span></h2>
-          <div class="count"><span>舰间留一格</span></div>
+          <h2><i class="slashes"></i><span id="modeName">舰队船坞</span></h2>
+          <div class="count"><span id="count">0 / 5 就位</span></div>
         </div>
         <div id="roster" role="group" aria-label="选择舰船"></div>
         <div class="buttons">
           <div class="actions">
-            <button id="turn"><svg><use href="#rotate"/></svg>旋转</button>
+            <button id="turn" title="旋转当前舰船"><svg><use href="#rotate"/></svg><span>旋转</span></button>
+            <button id="clearFleet" title="将所有舰船送回船坞"><svg><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>清空</button>
+            <button id="reuse"><svg><use href="#undo"/></svg>沿用上次</button>
             <button id="shuffle"><svg><use href="#random"/></svg>随机布阵</button>
           </div>
-          <button id="confirm" class="primary"><span>确认部署</span><svg><use href="#go"/></svg></button>
+          <button id="confirm" class="primary" disabled><span>还差 5 艘</span><svg><use href="#go"/></svg></button>
         </div>
       </aside>
       <aside id="battery" class="panel" hidden>
@@ -134,6 +137,7 @@
       <div class="bridge-tools">
         <div id="station"><svg><use href="#anchor"/></svg><span></span></div>
         <button id="gyro" hidden><svg><use href="#phone"/></svg><span>陀螺仪</span></button>
+        <button id="overview" aria-pressed="false" title="查看全舰队"><svg><use href="#overviewIcon"/></svg>全舰</button>
         <button id="recenter" title="视角回正"><svg><use href="#center"/></svg>回正</button>
         <button id="back"><svg><use href="#grid"/></svg><span>继续布阵</span></button>
       </div>
@@ -145,6 +149,7 @@
         <button id="again" class="primary"><svg><use href="#undo"/></svg>再战一局</button>
       </section>
     </div>
+    <div id="dockHint">拖舰入图 · 点舰旋转 · 舰间留一格</div>
     <div id="clearance" role="status"></div>
     <div id="notice" role="status" hidden></div>
   </main>
@@ -183,25 +188,26 @@
     <h2 id="popupTitle"></h2>
     <div id="manual">
       <p><strong>对战模式</strong>点右上角齿轮选择 AI 难度或双人同屏。双人依次布阵，换人时请在遮挡页交接设备。</p>
-      <p><strong>移动舰船</strong>拖动海图上的舰船，或选舰后点空格，指定最左侧或最上方的一格。两舰之间必须空出一格，斜角也不能相邻。拖动时斜纹标出禁放区，碰到禁放区或出界会回到原位。舰船可以贴着地图边缘。</p>
-      <p><strong>旋转与布阵</strong>双击舰船或使用旋转按钮。键盘方向键移动，R 键旋转。随机布阵会重新摆放全部五艘舰船。</p>
-      <p><strong>观察海域</strong>双指或滚轮缩放，放大后可从空白处拖动海图。切到舰桥，单指拖动环顾海面。</p>
-      <p><strong>开火</strong>确认部署后，点敌方海图锁定坐标，再点保险盖和红色开火按钮。点同一格可取消锁定。轻触画面跳过追踪，快速模式下点选目标后可直接开火。</p>
+      <p><strong>移动舰船</strong>从船坞拖入海图，或选舰后点空格，指定最左侧或最上方的一格。触屏拖动时看下方的吸附框。两舰之间必须空出一格，斜角也不能相邻。拖动时斜纹标出禁放区，碰到禁放区或出界会回到原位。舰船可以贴着地图边缘。</p>
+      <p><strong>旋转与布阵</strong>点一下海图中的舰船即可旋转，也可以在船坞选舰后按旋转按钮。键盘方向键移动，R 键旋转。随机布阵放好五艘。清空可全部收回。单人开战后可在下次布阵时沿用上次阵型。</p>
+      <p><strong>观察海域</strong>双指或滚轮缩放，放大后可从空白处拖动海图。切到舰桥，单指环顾，点「全舰」查看整片己方海域。指挥舰位于海域后方，不占棋盘格。</p>
+      <p><strong>开火</strong>五艘全部就位并开战后，点敌方海图锁定坐标，再点保险盖和红色开火按钮。点同一格可取消锁定。轻触画面跳过追踪，快速模式下点选目标后可直接开火。</p>
       <p><strong>交战规则</strong>双方每次只打一格，命中也换人。蓝白圆点表示落空，火光表示命中。整艘舰船中弹才会沉没。先击沉对方五艘舰船者获胜。</p>
     </div>
-    <p id="warning" hidden>本局进度将清除，舰队恢复初始阵型。</p>
+    <p id="warning" hidden>本局进度将清除，舰船全部返回船坞。</p>
     <div class="dialog-buttons">
       <button id="cancel">取消</button>
       <button class="primary" id="ok">知道了</button>
     </div>
   </dialog>
   <div id="loading" role="status">
-    <svg><use href="#anchor"/></svg><span>正在接入战术桌</span><button hidden onclick="location.reload()">重新加载</button>
+    <svg><use href="#anchor"/></svg><strong>雾海指挥</strong><progress aria-label="加载三维场景"></progress>
+    <span>正在接入海图桌</span><button hidden onclick="location.reload()">重试</button>
   </div>
   <script type="module">
     import('./src/main.js').catch(error=>{
-      console.error(error);
-      document.querySelector('#loading span').textContent='无法启动三维海图，请检查网络和 WebGL 2 支持';
+      document.querySelector('#loading progress').hidden=true;
+      document.querySelector('#loading span').textContent='3D 组件加载失败，请检查网络后重试';
       document.querySelector('#loading button').hidden=false;
     });
   </script>

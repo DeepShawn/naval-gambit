@@ -1,13 +1,18 @@
 // Coordinates use a zero-based column and row. Only the UI formats them as A1–J10.
 export const SIZE = 10;
 export const SHIPS = [
-  { id: 'carrier', name: '航空母舰', length: 5 },
-  { id: 'battleship', name: '战列舰', length: 4 },
-  { id: 'cruiser', name: '巡洋舰', length: 3 },
-  { id: 'submarine', name: '潜艇', length: 3 },
-  { id: 'destroyer', name: '驱逐舰', length: 2 },
+  { id: 'carrier', name: '航空母舰', callSign: '鲲鹏', length: 5 },
+  { id: 'battleship', name: '战列舰', callSign: '泰山', length: 4 },
+  { id: 'cruiser', name: '巡洋舰', callSign: '长风', length: 3 },
+  { id: 'submarine', name: '潜艇', callSign: '潜渊', length: 3 },
+  { id: 'destroyer', name: '驱逐舰', callSign: '惊鸿', length: 2 },
 ];
 
+export function emptyFleet() {
+  return SHIPS.map(() => null);
+}
+
+// Stable reference layout for tests and diagnostic tools.
 export function initialFleet() {
   return [
     { x: 1, y: 2, vertical: false },
@@ -60,6 +65,7 @@ function bounds(i, { x, y, vertical }) {
 }
 
 export function conflict(fleet, i, pose, explain = false) {
+  if (!pose || typeof pose.vertical !== 'boolean') return '舰位无效';
   const [left, top, right, bottom] = bounds(i, pose);
   if (!inside(pose) || right >= SIZE || bottom >= SIZE) return '超出海域';
   let adjacent = false,
@@ -91,6 +97,7 @@ export function conflict(fleet, i, pose, explain = false) {
 
 export function valid(fleet) {
   return (
+    Array.isArray(fleet) &&
     fleet.length === SHIPS.length &&
     SHIPS.every((_, i) => {
       const p = fleet[i];
@@ -99,46 +106,41 @@ export function valid(fleet) {
   );
 }
 
-// Pivot near the middle, sliding along the new axis if a shore or ship blocks one end.
-// The old pivot must always stay occupied. A failed rotation never mutates the fleet.
-export function rotated(fleet, i) {
-  const p = fleet[i],
-    mid = Math.floor((SHIPS[i].length - 1) / 2);
+// Rotation may slide inward at the shore only. An adjacent ship must
+// never push the selected ship to a surprising new square.
+export function rotationCandidate(fleet, i) {
+  const p = fleet[i];
+  if (!p) return null;
+  const length = SHIPS[i].length,
+    mid = Math.floor((length - 1) / 2);
   const pivot = cells(i, p)[mid];
-  const offsets = cells(i, p)
-    .map((_, k) => k)
-    .sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
-  for (const offset of offsets) {
-    const candidate = {
-      x: pivot.x - (p.vertical ? offset : 0),
-      y: pivot.y - (p.vertical ? 0 : offset),
-      vertical: !p.vertical,
-    };
-    if (!conflict(fleet, i, candidate)) return candidate;
-  }
-  return null;
+  const start = (v) => Math.min(SIZE - length, Math.max(0, v - mid));
+  return {
+    x: p.vertical ? start(pivot.x) : pivot.x,
+    y: p.vertical ? pivot.y : start(pivot.y),
+    vertical: !p.vertical,
+  };
+}
+export function rotated(fleet, i) {
+  const pose = rotationCandidate(fleet, i);
+  return pose && !conflict(fleet, i, pose) ? pose : null;
 }
 
-export function randomFleet(random = Math.random) {
-  const fleet = [];
-  function place(i) {
-    if (i === SHIPS.length) return true;
-    const options = [];
-    for (const vertical of [false, true])
-      for (let y = 0; y < SIZE; y++)
-        for (let x = 0; x < SIZE; x++) {
-          const pose = { x, y, vertical };
-          if (!conflict(fleet, i, pose)) options.push(pose);
-        }
-    // Draw without replacement, backing up if a later ship cannot fit.
-    while (options.length) {
-      const n = Math.floor(random() * options.length);
-      fleet.push(options.splice(n, 1)[0]);
-      if (place(i + 1)) return true;
-      fleet.pop();
+// Each of a ship's two orientations has the same number of legal starts.
+// Draw five independent poses, rejecting the entire set on any conflict.
+const slots = SHIPS.map(({ length }) => {
+  const poses = [];
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x <= SIZE - length; x++) {
+      poses.push({ x, y, vertical: false }, { x: y, y: x, vertical: true });
     }
-    return false;
+  return poses;
+});
+export function randomFleet(random = Math.random) {
+  for (let pass = 0; pass < 4096; pass++) {
+    const fleet = slots.map((options) => options[Math.floor(random() * options.length)]);
+    if (valid(fleet)) return fleet.map((p) => ({ ...p }));
   }
-  if (!place(0)) throw new Error('无法完成布阵');
-  return fleet;
+  // A stuck random source must not hang the page.
+  return initialFleet();
 }

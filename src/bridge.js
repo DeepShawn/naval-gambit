@@ -1,4 +1,7 @@
 import T from './three.js';
+import { HELM, station } from './deployment.mjs';
+import { Stations } from './stations.js';
+import { helm } from './helm.js';
 import { windscreen } from './windscreen.js';
 import { foredeck } from './foredeck.js';
 import { weatherSteel } from './steel.js';
@@ -238,20 +241,16 @@ function cabin(scene) {
     rubber = 0x0b1420;
   // Sloped windshield, inner gaskets, bolts and wipers.
   for (const sign of [-1, 1]) {
-    const x = 2.53 * sign;
-    for (const off of [-0.087, 0.087]) {
-      metal.rod(rubber, [x + off, 8.565, -4.29], [x + off - sign * 0.9, 11.51, -4.44], 0.054, 8);
-      metal.rod(trim, [x + off, 8.565, -4.235], [x + off - sign * 0.9, 11.51, -4.385], 0.017);
+    // Set the mullions between bearings to neighbouring cell centres.
+    const x = 0.534 * sign;
+    metal.box(iron, x, 9.97, -4.32, 0.032, 2.85, 0.022);
+    for (const edge of [-1, 1]) {
+      metal.box(rubber, x + 0.017 * edge, 9.97, -4.318, 0.005, 2.85, 0.024);
+      metal.box(trim, x + 0.012 * edge, 9.97, -4.307, 0.002, 2.85, 0.003);
     }
-    metal.rod(iron, [x, 8.535, -4.22], [x - sign * 0.9, 11.51, -4.37], 0.107, 8);
-    metal.rod(rubber, [x + 0.035 * sign, 8.535, -4.129], [x - sign * 0.865, 11.51, -4.279], 0.023);
-    for (let k = 0; k < 8; k++) {
-      metal.rod(
-        trim,
-        [x - k * 0.115 * sign, 8.65 + k * 0.38, -4.186 - 0.02 * k],
-        [x - k * 0.115 * sign, 8.65 + k * 0.38, -4.093 - 0.02 * k],
-        0.018
-      );
+    for (let k = 0; k < 15; k++) {
+      const y = 8.68 + k * 0.127;
+      metal.rod(trim, [x, y, -4.309], [x, y, -4.302], 0.004, 6);
     }
     metal.box(iron, sign * 4.57, 9.985, -4.18, 0.17, 3.2, 0.18);
     metal.box(iron, sign * 4.58, 9.94, -1.43, 0.21, 3.35, 0.2);
@@ -299,7 +298,7 @@ function cabin(scene) {
   metal.box(rubber, 0, 7.59, -2.3, 9.23, 1.83, 0.15, -1.199);
   metal.box(iron, 0, 7.12, -1.47, 9.25, 0.37, 0.16);
   metal.box(rubber, 0, 6.51, -1.65, 9.25, 1.31, 0.12);
-  metal.box(iron, 0, 5.948, 0, 9.8, 0.22, 9.8);
+  metal.box(iron, 0, 7.414, 0, 9.25, 0.22, 8.93);
   metal.box(iron, 0, 8.47, 4.6, 9.55, 6.18, 0.3);
   for (let j = 0; j < 30; j++) {
     const x = j * 0.305 - 4.44;
@@ -413,38 +412,44 @@ function runningLights() {
   });
 }
 
-// Each ship keeps a distinct station in the escort formation. The tactical
-// placement offsets its station and heading without turning the world into a grid.
-const stations = [
-  [0.369, 322, 108, 0.49],
-  [-0.36, 235, 82, -0.76],
-  [0.673, 467, 76, 0.84],
-  [-0.086, 308, 27, 0.24],
-  [0.089, 496, 54, 0.31],
-];
+const rad = T.MathUtils.degToRad;
 export class Bridge {
   scene = new T.Scene();
-  camera = new T.PerspectiveCamera(56, 1, 0.08, 1800);
+  camera = new T.PerspectiveCamera(55, 1, 0.08, 7000);
   yaw = 0;
   pitch = 0;
   zoom = 1;
+  overview = false;
+  panorama = 0;
   constructor(ships, noise, cracks) {
     const scene = this.scene;
     this.backdrop = horizon(noise);
     scene.add(this.backdrop);
     scene.fog = new T.FogExp2(0xffae87, 0.00138);
-    scene.add(new T.HemisphereLight(0xb7cbdd, 0x534843, 0.91));
+    scene.add(new T.HemisphereLight(0xc4ddf3, 0x61584d, 1.38));
     const sun = new T.DirectionalLight(0xffbb79, 2.75);
     sun.position.set(-1.64, 1.29, -10);
     scene.add(sun);
     this.sun = sun;
+    this.fill = new T.DirectionalLight(0xb3d3e4, 0.64);
+    this.fill.position.set(-2, 4, 3);
+    scene.add(this.fill);
     this.fogSunset = new T.Color(0xf1b685);
     this.fogNight = new T.Color(0x233649);
     this.evening = sun.color.clone();
     this.moon = new T.Color(0x90b7e5);
-    this.displays = cabin(scene);
+    const interior = (this.interior = new T.Group());
+    // Local cabin coordinates map to an 8 x 6 metre room. The window
+    // sill is at 21.2 m, 90 cm forward of the eye.
+    interior.scale.set(8 / 9.24, 0.8, 6 / 8.93);
+    interior.position.set(0, 21.2 - 8.65 * 0.8, 26.5 + 4.32 * interior.scale.z);
+    this.displays = cabin(interior);
+    this.wheel = helm(interior, this.displays);
+    this.stations = new Stations(interior);
     this.glass = windscreen(this.backdrop.material.uniforms, this.displays[2].screen.material.map, cracks);
-    scene.add(foredeck(), this.glass);
+    interior.add(this.glass);
+    this.deck = foredeck();
+    scene.add(this.deck, interior);
     const foam = new T.MeshBasicMaterial({
       map: wakeTexture(),
       transparent: true,
@@ -480,7 +485,17 @@ export class Bridge {
         lamp.scale.setScalar(0.195);
         group.add(lamp);
       }
-      group.scale.setScalar(stations[i][2] / 10);
+      const dims = station(i, { x: 0, y: 0, vertical: false });
+      geo.computeBoundingBox();
+      const extent = geo.boundingBox.getSize(new T.Vector3());
+      const middle = geo.boundingBox.getCenter(new T.Vector3());
+      group.scale.set(dims.length / extent.x, dims.height / geo.boundingBox.max.y, dims.width / extent.z);
+      ship.position.set(-middle.x, 0, -middle.z);
+      group.userData.fires.forEach((f, j) => {
+        f.position.x = ((j - (SHIPS[i].length - 1) / 2) * 10) / group.scale.x;
+        f.position.z = 0;
+      });
+      group.visible = false;
       scene.add(group);
       return group;
     });
@@ -499,47 +514,58 @@ export class Bridge {
     }
     scene.add(this.birds);
   }
-  update(fleet, home) {
+  update(fleet, home, away) {
+    this.stations.update(fleet, home, away);
     this.fleet.forEach((m, i) => {
-      const [bearing, distance, , angle] = stations[i],
-        p = fleet[i];
-      m.visible = !home?.wrecks[i];
+      const p = fleet[i],
+        pose = station(i, p);
+      const u = this.backdrop.material.uniforms;
+      const reflection = u.escorts.value[i];
+      const hot = u.hotDeck.value[i];
+      m.visible = !!pose && !home?.wrecks[i];
+      reflection.set(0, 0, 0, 0);
+      hot.set(0, 0);
+      if (!m.visible) return;
+      m.position.set(pose.x, 0, pose.z);
+      m.rotation.set(0, pose.yaw, 0, 'YXZ');
       const squares = cells(i, p);
-      let fireCount = 0,
+      let count = 0,
         center = 0;
       m.userData.fires.forEach((fire, j) => {
         const cell = squares[p.vertical ? squares.length - 1 - j : j];
-        fire.visible = m.visible && home?.marks[key(cell)] === HIT;
+        fire.visible = home?.marks[key(cell)] === HIT;
         if (fire.visible) {
-          fireCount++;
+          count++;
           center += fire.position.x;
         }
       });
-      this.backdrop.material.uniforms.hotDeck.value[i].set(center / (10 * Math.max(1, fireCount)), fireCount);
-      const len = SHIPS[i].length;
-      const dx = p.x + (p.vertical ? 0.5 : len * 0.5) - 5,
-        dz = p.y + (p.vertical ? len * 0.5 : 0.5) - 5;
-      const range = distance - dz * 6;
-      m.position.set((bearing + dx * 0.012) * range, 0, -range);
-      m.rotation.y = angle + (p.vertical ? 0.32 : 0);
-      const reflection = this.backdrop.material.uniforms.escorts.value[i];
-      if (m.visible)
-        reflection.set(m.position.x, range, stations[i][2] * Math.cos(m.rotation.y), Math.tan(m.rotation.y));
-      else reflection.set(4000, 800, 1, 0);
+      hot.set(center / (10 * Math.max(1, count)), count);
+      reflection.set(pose.x, pose.z, pose.length, (p.vertical ? -1 : 1) * pose.width);
     });
   }
   reset() {
     this.yaw = 0;
     this.pitch = 0;
     this.zoom = 1;
+    this.overview = false;
+  }
+  toggleOverview() {
+    const enable = !this.overview;
+    this.reset();
+    this.overview = enable;
+  }
+  turn(dx, dy) {
+    this.overview = false;
+    this.yaw = T.MathUtils.clamp(this.yaw + dx, -rad(70), rad(70));
+    this.pitch = T.MathUtils.clamp(this.pitch + dy, -rad(27), rad(28));
   }
   look(dx, dy) {
-    const factor = (this.camera.fov * Math.PI) / 180 / this.height;
-    this.yaw += dx * factor;
-    this.pitch = T.MathUtils.clamp(this.pitch + dy * factor, -0.49, 0.48);
+    const factor = rad(this.camera.fov) / this.height;
+    this.turn(dx * factor, dy * factor);
   }
   magnify(scale) {
-    this.zoom = T.MathUtils.clamp(this.zoom * scale, 1, 2.8);
+    this.overview = false;
+    this.zoom = T.MathUtils.clamp(this.zoom * scale, 1, 2.5);
   }
   resize(width, height, horizonY) {
     this.height = height;
@@ -553,6 +579,7 @@ export class Bridge {
       bolt = sky.lightning.value,
       storm = sky.storm.value;
     this.sun.color.copy(this.evening).lerp(this.moon, night);
+    this.fill.intensity = 0.72 - 0.41 * night;
     this.sun.intensity = 2.75 - 1.84 * night + bolt * 4.3;
     this.scene.fog.color
       .copy(this.fogSunset)
@@ -560,30 +587,46 @@ export class Bridge {
       .addScalar(0.18 * bolt);
     this.scene.fog.density = 0.0014 + storm * 0.00174 - sky.dawn.value * 0.00113;
     this.birds.visible = night < 0.44;
+    this.stations.render(t, this.damage || 0, this.shake || 0, this.dimming || 0);
+    this.wheel.rotation.z = Math.sin(t * 0.48) * 0.038;
     this.glass.update(this.damage || 0, this.dimming || 0);
     this.displays.forEach(({ screen, dim }, i) => {
       const failed = (i * 7 + 3) % 10 < Math.floor((this.damage || 0) * 0.51);
       screen.material.color.setScalar(failed ? 0.006 : (dim + (1 - dim) * v) * (1 - (this.dimming || 0) * 0.88));
     });
-    const wideField = T.MathUtils.clamp(0.484 / cam.aspect - 0.519, 0, 0.54);
-    const field = 0.519 + (1 - v) * wideField;
-    const offset = Math.atan((0.5 - this.horizonY) * field * 2);
-    cam.position.set(0, 9.075 + v * 0.58 + (field - 0.519) * 0.6, -v * 0.68);
+    const dt = Math.min(0.1, (performance.now() - (this.previousTime ?? 0)) / 1000);
+    this.previousTime = performance.now();
+    const goal = Number(this.overview);
+    this.panorama += T.MathUtils.clamp(goal - this.panorama, -dt * 3.8, dt * 3.8);
+    const panorama = T.MathUtils.smoothstep(this.panorama, 0, 1);
+    const fit = Math.max(0.49, 1.235 / cam.aspect);
+    const standard = Math.tan(rad(55 / 2));
+    const field = T.MathUtils.lerp(
+      Math.max(standard, Math.min(0.9, 0.426 / cam.aspect)),
+      T.MathUtils.lerp(standard / this.zoom, fit, panorama),
+      v
+    );
+    const offset = Math.atan((0.5 - this.horizonY - 0.022) * field * 2);
+    cam.position.set(HELM.x, HELM.y - 0.15 * (1 - v), HELM.z + 1.26 * (1 - v));
     cam.rotation.set(
-      -offset * (1 - v) + v * (-0.101 + this.pitch + Math.sin(t * 0.62) * 0.0027),
+      -offset * (1 - v) + v * (-rad(8) - rad(9) * panorama + this.pitch + Math.sin(t * 0.62) * 0.0024),
       this.yaw * v,
-      Math.sin(t * 0.466) * 0.0035 * v,
+      Math.sin(t * 0.466) * 0.003 * v,
       'YXZ'
     );
     cam.rotateZ((this.shake || 0) * 0.028);
     cam.rotateX((this.shake || 0) * 0.021);
-    cam.fov = (2 * Math.atan(field / (1 - v + this.zoom * v)) * 180) / Math.PI;
+    cam.fov = (2 * Math.atan(field) * 180) / Math.PI;
     cam.updateProjectionMatrix();
+    // Shift the lens down to include the coaming and the nearest water.
+    // The viewing angle and the measured eye point remain unchanged.
+    cam.projectionMatrix.elements[9] = (-0.343 * v * (1 - panorama)) / this.zoom;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     this.backdrop.material.uniforms.time.value = t;
     this.fleet.forEach((mesh, i) => {
-      mesh.position.y = (0.147 + 0.33 * storm) * Math.sin(t * 0.91 + 2 * i) - 0.37;
-      mesh.rotation.x = (0.018 + storm * 0.024) * Math.sin(t * 1.07 + 1.73 * i);
-      mesh.rotation.z = (0.006 + 0.023 * storm) * Math.sin(t * 0.74 + 2 * i);
+      mesh.position.y = (0.064 + 0.185 * storm) * Math.sin(t * 0.91 + 2 * i) - 0.165;
+      mesh.rotation.x = (0.012 + storm * 0.015) * Math.sin(t * 1.07 + 1.73 * i);
+      mesh.rotation.z = (0.005 + 0.012 * storm) * Math.sin(t * 0.74 + 2 * i);
     });
     this.birds.position.x = 6 + Math.sin(t * 0.043) * 42;
     for (const [i, bird] of this.birds.children.entries()) {

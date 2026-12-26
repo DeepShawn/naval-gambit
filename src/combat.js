@@ -1,5 +1,5 @@
 import { Battle, key } from './battle.mjs';
-import { coordinate, SHIPS, randomFleet } from './rules.mjs';
+import { coordinate, SHIPS, emptyFleet, randomFleet } from './rules.mjs';
 import { chooseTarget } from './ai.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -79,6 +79,7 @@ export class Combat {
       el('game').inert = false;
       el('game').removeAttribute('data-curtain');
       this.handing = false;
+      this.ui.audio.cover(false);
       if (this.game?.last?.hit) {
         this.ui.damage.hit(!ui.settings.fast && ui.weather.allowFlash(performance.now()));
         ui.audio.alarm();
@@ -122,15 +123,13 @@ export class Combat {
   handoff(next) {
     this.ui.cancel();
     this.handing = true;
+    this.ui.audio.cover(true);
     el('game').inert = true;
     el('game').setAttribute('data-curtain', '');
     el('notice').hidden = true;
     el('take').disabled = true;
     el('passTitle').textContent = '请交给' + this.player(next);
-    const last = this.game?.last;
-    el('passText').textContent = last
-      ? this.reports[0].text
-      : '海图已遮挡，等待' + this.player(next) + (this.game ? '先行开火。' : '部署舰队。');
+    el('passText').textContent = '海图已遮挡，等待' + this.player(next) + (this.game ? '接管舰桥。' : '部署舰队。');
     el('take').textContent = this.player(next) + (this.game ? '接管舰桥' : '开始布阵');
     el('handoff').showModal();
     this.side = next;
@@ -146,7 +145,8 @@ export class Combat {
     });
     if (this.game) this.refresh();
     else {
-      this.state.fleet = randomFleet();
+      this.state.fleet = emptyFleet();
+      this.state.vertical = SHIPS.map(() => false);
       this.ui.paint();
     }
     const start = performance.now();
@@ -240,7 +240,6 @@ export class Combat {
       })
     );
     el('station').querySelector('span').textContent = '第 ' + round + ' 回合 · 我方 ' + s.home.remaining + ' 艘';
-    el('back').querySelector('span').textContent = '返回战术桌';
   }
   launch(side, cell) {
     if (!this.game.canShoot(side, cell) || this.shot) return;
@@ -273,6 +272,7 @@ export class Combat {
     const report = sunk !== null ? '击沉' + SHIPS[sunk].name : hit ? '命中' : '落空';
     shot.message = report;
     this.ui.audio.impact(hit, shot.incoming);
+    this.ui.receive();
     this.ui.audio.say((shot.incoming ? '敌方，' : '') + coordinate(cell) + '，' + report + '！');
     if (hit && shot.incoming)
       this.ui.damage.hit(!this.ui.settings.fast && this.ui.weather.allowFlash(performance.now()));

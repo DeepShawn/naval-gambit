@@ -4,16 +4,15 @@ import { occupant, inside, conflict, SHIPS } from './rules.mjs';
 // finish as a tap, ship move or button press when the last finger lifts.
 export function bindInput({ canvas, roster, chart, bridge, state, paint, notify, rotate, move, lock, fitButton }) {
   const pointers = new Map();
-  let gesture = null,
-    tap = null;
+  let gesture = null;
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const point = (e) => ({ x: e.clientX, y: e.clientY });
   const canEdit = () => !state.locked && !state.enemy;
   const editable = () => state.view === 'table' && canEdit();
   function cancel() {
     pointers.clear();
+    chart.point(null);
     gesture = null;
-    tap = null;
     canvas.style.cursor = '';
     if (state.preview) {
       state.preview = null;
@@ -39,19 +38,21 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     (button || canvas).setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, p);
     if (pointers.size >= 2) {
+      chart.point(null);
       state.preview = null;
-      tap = null;
       gesture = { type: 'pinch', last: pinch() };
       paint();
       return;
     }
     const start = chart.cell(p.x, p.y);
+    chart.point(button || state.view !== 'table' ? null : start);
     const fromList = button !== null;
     let i = -1;
     if (editable()) i = fromList ? Number(button.dataset.index) : start ? occupant(state.fleet, start) : -1;
     const g = (gesture = {
       type: state.view === 'bridge' ? 'look' : 'chart',
       fromList,
+      touch: e.pointerType === 'touch',
       start,
       p,
       last: p,
@@ -72,18 +73,20 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
   function preview(g, p) {
     const cell = chart.cell(p.x, p.y, true);
     if (!cell || !chart.contains(p.x, p.y)) {
+      chart.point(null);
       if (state.preview) {
         state.preview = null;
         paint();
       }
       return;
     }
-    const pose = { ...cell, vertical: state.fleet[g.i].vertical };
+    chart.point(inside(cell) ? cell : null);
+    const pose = { ...cell, vertical: state.fleet[g.i]?.vertical ?? state.vertical[g.i] };
     if (pose.vertical) pose.y -= g.grab;
     else pose.x -= g.grab;
     const error = conflict(state.fleet, g.i, pose, true);
     if (state.preview?.pose.x === pose.x && state.preview?.pose.y === pose.y) return;
-    state.preview = { pose, error };
+    state.preview = { pose, error, lift: g.touch ? 40 : 0 };
     paint();
   }
   function motion(e) {
@@ -92,6 +95,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     if (!pointers.has(e.pointerId) || !g) {
       if (e.pointerType === 'mouse' && e.target === canvas && !g) {
         const cell = chart.cell(p.x, p.y);
+        chart.point(state.view === 'table' && !state.moving && !state.busy ? cell : null);
         canvas.style.cursor =
           state.view === 'bridge'
             ? 'grab'
@@ -121,9 +125,8 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
       g.last = now;
       return;
     }
-    if (!g.drag && distance(p, g.p) < (e.pointerType === 'mouse' ? 4 : 7)) return;
+    if (!g.drag && distance(p, g.p) <= (e.pointerType === 'mouse' ? 4 : 10)) return;
     g.drag = true;
-    tap = null;
     const dx = p.x - g.last.x,
       dy = p.y - g.last.y;
     if (g.type === 'look') bridge.look(dx, dy);
@@ -146,6 +149,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     }
     canvas.style.cursor = '';
     gesture = null;
+    chart.point(null);
     if (g.type !== 'chart' || state.busy) return;
     if (state.locked && state.enemy && g.start && !g.drag) lock(g.start);
     if (!editable()) return;
@@ -155,20 +159,10 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
       if (preview) move(g.i, preview.pose);
       else if (g.i !== -1 && !g.fromList) notify('已取消移动');
     } else if (g.i !== -1) {
-      const t = e.timeStamp;
-      if (
-        e.pointerType !== 'mouse' &&
-        !g.fromList &&
-        tap?.i === g.i &&
-        t - tap.time < 360 &&
-        distance(tap, g.p) < 24
-      ) {
-        rotate();
-        tap = null;
-      } else tap = g.fromList ? null : { ...g.p, i: g.i, time: t };
+      if (!g.fromList) rotate();
     } else if (g.start && inside(g.start)) {
-      tap = null;
-      move(state.selected, { ...g.start, vertical: state.fleet[state.selected].vertical });
+      const i = state.selected;
+      move(i, { ...g.start, vertical: state.fleet[i]?.vertical ?? state.vertical[i] });
     }
   }
   for (const target of [canvas, roster]) {
@@ -181,14 +175,8 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     });
     target.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  canvas.addEventListener('dblclick', (e) => {
-    // Respect the operating system's double-click interval for a mouse.
-    if (!tap || !editable() || gesture || state.moving || tap.i !== state.selected) return;
-    const cell = chart.cell(e.clientX, e.clientY);
-    if (cell && occupant(state.fleet, cell) === tap.i) {
-      rotate();
-      tap = null;
-    }
+  canvas.addEventListener('pointerleave', () => {
+    if (!gesture) chart.point(null);
   });
   canvas.addEventListener(
     'wheel',
@@ -222,6 +210,10 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
       e.preventDefault();
       const i = state.selected,
         p = state.fleet[i];
+      if (!p) {
+        notify('先从船坞选舰，再点海图放置');
+        return;
+      }
       move(i, { x: p.x + delta[0], y: p.y + delta[1], vertical: p.vertical });
     }
   });
@@ -255,8 +247,7 @@ export function bindGyro(button, bridge, notify) {
       pitch = Math.asin(-Math.cos(b) * Math.cos(g));
     if (previous) {
       const delta = yaw - previous.yaw;
-      bridge.yaw += Math.atan2(Math.sin(delta), Math.cos(delta));
-      bridge.pitch = Math.max(-0.49, Math.min(0.48, bridge.pitch + pitch - previous.pitch));
+      bridge.turn(Math.atan2(Math.sin(delta), Math.cos(delta)), pitch - previous.pitch);
     }
     previous = { yaw, pitch };
   }

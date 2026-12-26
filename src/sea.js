@@ -23,7 +23,7 @@ const vertexShader = `
    vec2 forward=normalize((vec4(0.,0.,-1.,0.)*viewMatrix).xz);
    float theta=position.x*mix(1.87,3.142,flight);
    float t=position.y+.5;
-   float r=4.*(exp(5.64*t)-1.)+flight*5700.*pow(max(0.,(t-.91)/.09),3.);
+   float r=4.*(exp(5.64*t)-1.)+mix(5100.,5700.,flight)*pow(max(0.,(t-.91)/.09),3.);
    vec2 dir=cos(theta)*forward+sin(theta)*vec2(-forward.y,forward.x);
    vec2 p=cameraPosition.xz+dir*r;
    vec3 d=vec3(0.);
@@ -40,6 +40,10 @@ const vertexShader = `
      swell(vec2(-.83,.557),2.12,.021,3.49,r,p,d,g,sharp);
    }
    float strength=flight>.5?mix(.026,.94,smoothstep(15.,34.,length(p-vec2(0.,impactZ)))):1.;
+   if(flight<.5){
+      float shore=max(abs(p.x)-50.,abs(p.y+60.)-50.);
+      strength*=mix(.24,1.,smoothstep(.0,18.,shore));
+   }
    point=vec3(p.x,0.,p.y)+d*strength;
    slope=vec3(-g.x,1.-.73*sharp,-g.y);
    crest=sharp;
@@ -101,28 +105,24 @@ const fragmentShader = `
    float lace=clamp(.48+f*1.52+n4.g*.22,0.,1.);
    float broken=smoothstep(.16,.34,crest+f*.25);
    water+=mix(vec3(.51,.57,.57),vec3(.28,.36,.44),night)*broken*lace*(.59+.72*storm);
-   if(flight<.5 && ray.z<-.25 && r>50.){
-     float bearing=ray.x/(-ray.z);
+   if(flight<.5 && p.y<3. && p.y>-130. && abs(p.x)<64.){
      for(int i=0;i<5;i++){
        vec4 hull=escorts[i];
        if(hull.z<.01)continue;
-       float dx=(bearing*(hull.y+cameraPosition.z)-hull.x)/(1.-bearing*hull.w);
-       float u=dx/hull.z;
-       float z=hull.y+cameraPosition.z+dx*hull.w;
-       float under=-ray.y*z/(-ray.z)-cameraPosition.y;
-       if(abs(u)<1.09 && under>-.85 && z>0.){
-         float ripple=n.x*.36+N.z*.038;
-         float spread=1.-smoothstep(.39,.54,abs(u+ripple));
-         float shadow=spread*exp(-abs(under*(.21+.7*n.y)+N.z)*1.17);
-         water=mix(water,vec3(.028,.058,.078),shadow*.93);
-         float wake=1.-smoothstep(.15,.94,abs(under-.09-f*.68));
-         float streaks=1.-smoothstep(.45,1.09,abs(u+.1));
-         water+=vec3(.61,.615,.631)*wake*streaks*lace*(1.-.38*night);
-         vec2 fire=hotDeck[i];
-         if(fire.y>0.){
-           float offset=u-fire.x+n.x*.32;
-           water+=vec3(1.31,.38,.043)*lace*exp(-abs(offset)*(14.-fire.y*1.7)-under*.34);
-         }
+       vec2 delta=p-hull.xy;
+       vec2 uv=hull.w<0.?vec2(-delta.y,delta.x):delta;
+       float u=uv.x/hull.z;
+       float beam=abs(hull.w)*(.435-.382*smoothstep(.094,.517,u)-.135*smoothstep(.22,.52,-u));
+       float edge=abs(uv.y)-beam;
+       float len=1.-smoothstep(.44,.56,abs(u));
+       float shade=len*exp(-max(.0,edge)*.75);
+       water=mix(water,vec3(.016,.038,.052),shade*.91);
+       float wake=exp(-abs(edge+.45*f)*2.01)*len;
+       water+=vec3(.57,.633,.67)*wake*lace*(1.-.44*night);
+       vec2 fire=hotDeck[i];
+       if(fire.y>0.){
+         float offset=u-fire.x+n.x*.34;
+         water+=vec3(1.2,.36,.039)*lace*exp(-abs(offset)*(14.-fire.y*1.53)-abs(edge)*.51);
        }
      }
    }

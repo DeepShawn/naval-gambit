@@ -206,6 +206,10 @@ function plume() {
 export class ShellCamera {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(55, 1, 0.12, 7200);
+  clearWreck() {
+    this.wreck?.removeFromParent();
+    this.wreck = null;
+  }
   constructor(ships, noise) {
     const scene = this.scene;
     this.overlay = document.getElementById('flight');
@@ -235,13 +239,10 @@ export class ShellCamera {
       gun.material.shininess = 67;
     }
     scene.add(deck, outer, barrels, this.shell);
-    this.wrecks = ships.map((geo) => {
-      const ship = fleetModel(geo);
-      ship.material.color.setHex(0xae9789);
-      ship.scale.setScalar(2.38);
-      scene.add(ship);
-      return ship;
-    });
+    // Keep the source geometries separate. Only a public sinking may
+    // instantiate a wreck and attach it to this camera's scene.
+    this.hulls = ships;
+    this.wrecks = new Map();
     const flareMap = glow(),
       fogMap = plume();
     const sprite = (map, additive = false) => {
@@ -339,15 +340,23 @@ export class ShellCamera {
     c.fov = 55 + 9 * (1 - follow) + Math.max(0, 0.94 - c.aspect) * 42;
     c.updateProjectionMatrix();
     const result = shot.result;
-    this.wrecks.forEach((ship, i) => {
-      ship.visible = result?.sunk === i;
-      if (!ship.visible) return;
+    const i = result?.sunk;
+    if (this.wreck && this.wreck !== this.wrecks.get(i)) this.clearWreck();
+    if (i != null) {
+      if (!this.wrecks.has(i)) {
+        const model = fleetModel(this.hulls[i]);
+        model.material.color.setHex(0xae9789);
+        model.scale.setScalar(2.38);
+        this.wrecks.set(i, model);
+      }
+      const ship = (this.wreck = this.wrecks.get(i));
+      if (!ship.parent) this.scene.add(ship);
       const heel = ease(after, 0, 0.98);
       ship.position.set(0, -after * 1.9, -range);
       ship.rotation.set(0.1 + heel * 0.54, 0.38, -0.194 * heel, 'YXZ');
       ship.material.emissive.setRGB(0.008, 0.009, 0.011);
       if (flash) ship.material.emissive.r += 0.14 * Math.exp(-after * 4.5);
-    });
+    }
     this.impact.update(c, shot.result, after, quality, night, flash);
     const uniforms = this.backdrop.material.uniforms;
     uniforms.time.value = time;

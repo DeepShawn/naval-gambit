@@ -12,6 +12,33 @@ const steel = 0x819197,
   brass = 0xffbf56,
   dark = 0x293e54;
 
+// Paint, windows and instrument plates use just the exposed face. The
+// rigging uses uncapped triangular spars instead of capped cylinders.
+class Vessel extends Parts {
+  constructor(miniature) {
+    super();
+    this.miniature = miniature;
+  }
+  shape(geo, col, x, y, z, w, h, d, rotation) {
+    let index = geo.index.array;
+    if (geo.type === 'BoxGeometry') {
+      let face;
+      if (h <= 0.047 && h <= w && h <= d) face = 2;
+      else if (d <= 0.075 && d <= w && d < h) face = z >= 0 ? 4 : 5;
+      else if (w < 0.036 && w <= h && w <= d) face = x >= 0 ? 0 : 1;
+      if (face !== undefined) index = index.subarray(face * 6, face * 6 + 6);
+    } else {
+      const sides = geo.parameters.radialSegments;
+      index = index.subarray(0, (rotation ? 6 : 9) * sides);
+    }
+    super.shape(geo, col, x, y, z, w, h, d, rotation, index);
+  }
+  cylinder(c, x, y, z, r, h, n = 12, taper = 1, rot) {
+    if (this.miniature && r < 0.041) return;
+    super.cylinder(c, x, y, z, r, h, rot ? 3 : Math.min(n, r < 0.18 ? 4 : 6), taper, rot);
+  }
+}
+
 function hull(path, beam, scale = 1) {
   return path.map(([x, z]) => [x * scale, z * beam * scale]);
 }
@@ -20,7 +47,7 @@ function deckhouse(b, x, y, z, w, h, d) {
   b.box(rim, x, y + h, z, w, 0.038, d);
   b.box(windowBlue, x, y + h - 0.09, z, w * 0.96, 0.085, d * 0.95);
   for (const side of [-1, 1]) {
-    for (let j = -2; j <= 2; j++)
+    for (let j = -2; j <= 2; j += 2)
       b.box(steel, x + j * w * 0.185, y + h - 0.09, z + side * d * 0.48, 0.024, 0.1, 0.025);
     b.box(gunmetal, x, y + 0.04, z + side * d * 0.46, w * 0.9, 0.04, 0.024);
   }
@@ -84,7 +111,7 @@ function carrier(b) {
     steel
   );
   for (const s of [-1, 1])
-    for (let x = -4; x < 4; x += 0.62) {
+    for (let x = -4; x < 4; x += 1.24) {
       b.box(steel, x, 0.425, s * 0.565, 0.43, 0.2, 0.21);
       b.box(dark, x, 0.51, s * 0.679, 0.36, 0.06, 0.04);
     }
@@ -125,7 +152,7 @@ function carrier(b) {
     b.box(brass, 4.7, 0.65, z, 0.18, 0.02, 0.146);
   }
   b.box(brass, 2.6, 0.65, 0, 4.67, 0.012, 0.027);
-  for (let i = 0; i < 4; i++) jet(b, -2.04 + i * 0.52, -0.61 - i * 0.053);
+  for (let i = 0; i < 3; i++) jet(b, -2.04 + i * 0.52, -0.61 - i * 0.053);
   for (let i = 0; i < 3; i++) jet(b, -2 + i * 0.52, 0.298);
   b.box(gunmetal, 0.48, 0.821, 0.484, 1.83, 0.37, 0.35);
   deckhouse(b, 0.48, 1, 0.45, 1.55, 0.24, 0.45);
@@ -134,13 +161,14 @@ function carrier(b) {
   b.cylinder(dark, 0.02, 1.55, 0.445, 0.125, 0.07);
   mast(b, 0.52, 1.465, 0.43, 0.84);
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 23; i++) {
-      const x = -4.55 + i * 0.395;
-      const z = s * (x < 1.24 ? (s < 0 ? 0.82 : 0.59) : 0.485);
-      b.box(i % 2 ? shadow : gunmetal, x, 0.568, z, 0.32, 0.073, 0.106);
-      b.box(0x202629, x, 0.448, z, 0.18, 0.065, 0.071);
-      if (i % 5 === 0) b.box(0xe8bd60, x, 0.643, z, 0.215, 0.015, 0.034);
-    }
+    if (!b.miniature)
+      for (let i = 0; i < 23; i += 2) {
+        const x = -4.55 + i * 0.395;
+        const z = s * (x < 1.24 ? (s < 0 ? 0.82 : 0.59) : 0.485);
+        b.box(i % 2 ? shadow : gunmetal, x, 0.568, z, 0.32, 0.073, 0.106);
+        b.box(0x202629, x, 0.448, z, 0.18, 0.065, 0.071);
+        if (i % 5 === 0) b.box(0xe8bd60, x, 0.643, z, 0.215, 0.015, 0.034);
+      }
     for (const x of [-3.4, -1.26, 2.52]) {
       b.box(shadow, x, 0.441, s * 0.636, 0.77, 0.135, 0.163);
       b.cylinder(steel, x, 0.62, s * 0.68, 0.092, 0.195, 8, 0.73);
@@ -219,15 +247,17 @@ function surfaceShip(b, type) {
   );
   b.box(steel, -0.21, 0.63, 0, 4.98, 0.29, beam * 1.56);
   b.box(shadow, -0.21, 0.795, 0, 5.02, 0.06, beam * 1.61);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 14; i++) b.box(shadow, -3.85 + i * 0.47, 0.414, side * beam * 0.89, 0.13, 0.05, 0.075);
-    for (let i = 0; i < 5; i++) {
-      b.box(rim, -2 + i * 0.91, 0.827, side * beam * 0.774, 0.54, 0.085, 0.106);
-      b.box(gunmetal, -2 + i * 0.91, 0.88, side * beam * 0.774, 0.38, 0.04, 0.068);
+  if (!light && !b.miniature)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 14; i += 2) b.box(shadow, -3.85 + i * 0.47, 0.414, side * beam * 0.89, 0.13, 0.05, 0.075);
+      for (let i = 0; i < 5; i++) {
+        b.box(rim, -2 + i * 0.91, 0.827, side * beam * 0.774, 0.54, 0.085, 0.106);
+        b.box(gunmetal, -2 + i * 0.91, 0.88, side * beam * 0.774, 0.38, 0.04, 0.068);
+      }
+      if (heavy)
+        for (const x of [-3.77, -2.4, 0.1, 2.72]) b.cylinder(rim, x, 0.572, side * beam * 0.71, 0.09, 0.16, 8);
+      if (heavy) for (const x of [-2.09, 0.36]) b.cylinder(steel, x, 1.01, side * beam * 0.59, 0.16, 0.45, 8, 0.7);
     }
-    for (const x of [-3.77, -2.4, 0.1, 2.72]) b.cylinder(rim, x, 0.572, side * beam * 0.71, 0.09, 0.16, 8);
-    for (const x of [-2.09, 0.36]) b.cylinder(steel, x, 1.01, side * beam * 0.59, 0.16, 0.45, 8, 0.7);
-  }
   deckhouse(b, 1, 0.81, 0, 1.83, 0.43, beam * 1.34);
   deckhouse(b, 0.92, 1.27, 0, 1.34, 0.33, beam * 1.2);
   deckhouse(b, 1.13, 1.63, 0, 0.78, 0.283, beam * 1.36);
@@ -235,7 +265,7 @@ function surfaceShip(b, type) {
   deckhouse(b, -1.76, 0.82, 0, 1.16, 0.23, beam * 1.37);
   b.cylinder(gunmetal, -1.79, 1.26, 0, 0.31, 0.46, 8, 0.81);
   b.cylinder(rim, -1.79, 1.54, 0, 0.26, 0.13);
-  if (!light) mast(b, -1.78, 1.61, 0, 0.97);
+  if (heavy) mast(b, -1.78, 1.61, 0, 0.97);
   for (const x of heavy ? [-1, -0.27] : [-0.57]) {
     b.box(steel, x, 1.23, 0, 0.56, 0.89, 0.73, 0, 0, 0.143);
     b.box(dark, x - 0.063, 1.67, 0, 0.568, 0.12, 0.74);
@@ -245,7 +275,13 @@ function surfaceShip(b, type) {
   if (heavy) {
     turret(b, 2.37, 0.82, 1, 0.376, 3);
     turret(b, -3.36, 0.5, -1, 0.386, 3);
-    turret(b, -2.59, 0.812, -1, 0.342, 2);
+  } else if (light) {
+    // Twin box launchers abaft the superstructure.
+    for (const side of [-1, 1]) {
+      b.box(gunmetal, -3.12, 0.635, side * 0.33, 1.4, 0.31, 0.53);
+      b.box(steel, -3.15, 0.92, side * 0.33, 1.33, 0.44, 0.51, 0, 0, -0.13);
+      b.box(dark, -3.815, 1.01, side * 0.33, 0.04, 0.387, 0.49, 0, 0, -0.13);
+    }
   } else {
     for (let k = 0; k < 4; k++)
       for (let j = 0; j < 3; j++) b.box(steel, 2.05 + k * 0.227, 0.84, -0.26 + j * 0.258, 0.194, 0.08, 0.22);
@@ -263,25 +299,28 @@ function surfaceShip(b, type) {
     b.rod(shadow, [-2.44, 0.82, z * 0.858], [2.17, 0.82, z * 0.858], 0.028, 5);
     b.rod(steel, [-4.49, 0.635, z * 0.89], [2.68, 0.635, z * 0.89], 0.008, 4);
     b.rod(steel, [2.68, 0.635, z * 0.89], [4.84, 0.635, z * 0.13], 0.008, 4);
-    for (let j = 0; j < 26; j++) {
-      const x = -4.47 + j * 0.282;
-      b.box(steel, x, 0.558, z * 0.89, 0.016, 0.18, 0.015);
-      b.box(dark, x, 0.34, z * (0.992 - Math.max(0, -x - 2.48, x - 1.66) * 0.058), 0.045, 0.045, 0.019);
-    }
+    if (!b.miniature && !light)
+      for (let j = 0; j < 26; j += 2) {
+        const x = -4.47 + j * 0.282;
+        b.box(steel, x, 0.558, z * 0.89, 0.016, 0.18, 0.015);
+        b.box(dark, x, 0.34, z * (0.992 - Math.max(0, -x - 2.48, x - 1.66) * 0.058), 0.045, 0.045, 0.019);
+      }
     b.box(gunmetal, 0.9, 1.262, z * 0.712, 1.27, 0.05, 0.24);
-    for (let i = 0; i < 3; i++) {
-      const x = -2.36 + i * 0.31;
-      b.cylinder(shadow, x, 0.935, z * 0.57, 0.112, 0.19, 9);
-      b.cylinder(rim, x, 1.041, z * 0.57, 0.114, 0.028, 9);
-    }
+    if (heavy && !b.miniature)
+      for (let i = 0; i < 3; i++) {
+        const x = -2.36 + i * 0.31;
+        b.cylinder(shadow, x, 0.935, z * 0.57, 0.112, 0.19, 9);
+        b.cylinder(rim, x, 1.041, z * 0.57, 0.114, 0.028, 9);
+      }
     b.box(shadow, -0.5, 0.871, z * 0.721, 1.12, 0.079, 0.14);
     b.rod(rim, [-0.86, 0.977, z * 0.725], [-0.2, 0.977, z * 0.725], 0.089, 8);
     b.rod(steel, [-1, 0.86, z * 0.76], [-1, 1.16, z * 0.76], 0.028);
-    for (const x of heavy ? [0.01, 0.48, 1.44, 1.95] : [0.01, 1.95]) {
-      b.cylinder(shadow, x, 0.974, z * 0.74, 0.151, 0.17, 8);
-      b.cylinder(steel, x, 1.092, z * 0.74, 0.131, 0.092, 8);
-      b.rod(dark, [x, 1.125, z * 0.74], [x + 0.17, 1.237, z * 1.01], 0.017);
-    }
+    if (heavy && !b.miniature)
+      for (const x of [0.01, 1.95]) {
+        b.cylinder(shadow, x, 0.974, z * 0.74, 0.151, 0.17, 8);
+        b.cylinder(steel, x, 1.092, z * 0.74, 0.131, 0.092, 8);
+        b.rod(dark, [x, 1.125, z * 0.74], [x + 0.17, 1.237, z * 1.01], 0.017);
+      }
     for (const x of [-1.09, 0.21, 1.93]) {
       b.rod(dark, [x, 1.19, z * 0.44], [x, 2.24, z * 0.44], 0.011, 4);
     }
@@ -293,9 +332,9 @@ function surfaceShip(b, type) {
   for (const x of [-4.77, 4.56]) b.cylinder(steel, x, 0.774, 0, 0.026, 0.59);
 }
 
-export function buildShips() {
+export function buildShips(miniature = false) {
   return SHIPS.map(({ id }) => {
-    const parts = new Parts();
+    const parts = new Vessel(miniature);
     if (id === 'carrier') carrier(parts);
     else if (id === 'submarine') submarine(parts);
     else surfaceShip(parts, id);

@@ -14,7 +14,7 @@ const vertexShader = `
   varying vec3 direction;
   void main(){
     gl_Position=vec4(position.xy,1.,1.);
-    vec3 ray=vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.);
+    vec3 ray=vec3(position.x/projectionMatrix[0][0],(position.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.);
     direction=(vec4(ray,0.)*viewMatrix).xyz;
   }
 `;
@@ -85,6 +85,9 @@ const fragmentShader = `
      cliff=mix(cliff,vec3(.046,.082,.122),night);
      col=mix(col,cliff,smoothstep(-.0008,.0006,height-y)*(.59+.22*float(i)));
    }
+   // Distance haze softens the foot of the cliffs and the horizon seam.
+   float depthFog=1.-smoothstep(-.006,.009,ray.y);
+   col=mix(col,mix(horizon,vec3(.186,.253,.319),night),depthFog*.71);
    float seaFog=relief(ray.xz*8.2+vec2(.018*time,-y*22.));
    float pocket=exp(-abs(y-.005)*33.)*smoothstep(.19,.76,seaFog);
    vec3 mist=mix(mix(vec3(.704,.694,.675),vec3(1.1,.705,.386),peach),vec3(.265,.331,.41),night);

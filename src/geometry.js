@@ -15,10 +15,9 @@ export class Parts {
     this.positions.push(x, y, z);
     this.colors.push(swatch.r, swatch.g, swatch.b);
   }
-  shape(geo, col, x, y, z, w, h, d, rot) {
+  shape(geo, col, x, y, z, w, h, d, rot, idx = geo.index.array) {
     swatch.set(col);
-    const v = geo.attributes.position,
-      idx = geo.index.array;
+    const v = geo.attributes.position;
     for (let k = 0; k < idx.length; k++) {
       point.fromBufferAttribute(v, idx[k]);
       point.x *= w;

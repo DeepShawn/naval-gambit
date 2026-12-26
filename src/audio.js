@@ -2,6 +2,7 @@
 export class Radio {
   context = null;
   nextBeat = 0;
+  covered = false;
   constructor(settings) {
     this.settings = settings;
     const unlock = () => {
@@ -21,7 +22,7 @@ export class Radio {
   }
   start() {
     const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context || document.hidden) return;
+    if (!Context || document.hidden || this.covered) return;
     if (!this.context) {
       try {
         const c = (this.context = new Context());
@@ -108,16 +109,27 @@ export class Radio {
     src.start(0, Math.random() * 3);
     return gain;
   }
+  cover(enabled) {
+    this.covered = enabled;
+    if (enabled) this.stopSpeech();
+    if (this.context) {
+      const gain = this.output.gain,
+        now = this.context.currentTime;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(0, now);
+      if (!enabled && this.settings.sound) gain.setTargetAtTime(0.56, now, 0.04);
+    }
+  }
   apply() {
     if (!this.settings.voice) this.stopSpeech();
     if (this.settings.sound) this.start();
     const c = this.context;
-    if (c) this.output.gain.setTargetAtTime(this.settings.sound ? 0.56 : 0, c.currentTime, 0.03);
+    if (c) this.output.gain.setTargetAtTime(!this.covered && this.settings.sound ? 0.56 : 0, c.currentTime, 0.03);
   }
   // Short noise and pressure envelopes use audio time, independent of FPS.
   pulse(hz, end, level, duration, delay = 0, noise = false, attack = 0.009, reflect = false) {
     const c = this.context;
-    if (!c || c.state !== 'running' || !this.settings.sound) return;
+    if (this.covered || !c || c.state !== 'running' || !this.settings.sound) return;
     const start = c.currentTime + delay;
     const gain = this.bus(0);
     if (reflect) gain.connect(this.space);
@@ -146,7 +158,7 @@ export class Radio {
   }
   ambience(storm, tense) {
     const c = this.context;
-    if (!c || c.state !== 'running' || !this.settings.sound) return;
+    if (this.covered || !c || c.state !== 'running' || !this.settings.sound) return;
     if (
       this.storm === undefined ||
       Math.abs(this.storm - storm) > 0.008 ||
@@ -230,7 +242,13 @@ export class Radio {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
   say(text) {
-    if (!this.settings.voice || document.hidden || !window.SpeechSynthesisUtterance || !window.speechSynthesis)
+    if (
+      this.covered ||
+      !this.settings.voice ||
+      document.hidden ||
+      !window.SpeechSynthesisUtterance ||
+      !window.speechSynthesis
+    )
       return;
     const synth = window.speechSynthesis;
     const line = new SpeechSynthesisUtterance(text);
