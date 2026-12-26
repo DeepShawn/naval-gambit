@@ -1,6 +1,8 @@
 import T from './three.js';
 import { ShellCamera } from './shell.js';
 import { Damage } from './damage.js';
+import { Weather } from './weather.js';
+import { Radio } from './audio.js';
 import { Combat } from './combat.js';
 import { SHIPS, initialFleet, randomFleet, valid, extent, rotated, conflict } from './rules.mjs';
 import { buildShips } from './ships.js';
@@ -38,7 +40,9 @@ const bridge = new Bridge(ships, noise),
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const flight=new ShellCamera(ships,noise),damage=new Damage();
-const settings={flash:!reduced.matches,shake:!reduced.matches,fast:reduced.matches};
+let quality=2;
+const settings={sound:true,voice:true,flash:!reduced.matches,shake:!reduced.matches,fast:reduced.matches};
+const audio=new Radio(settings),weather=new Weather(settings,audio);
 const buttons = SHIPS.map(({ name, length }, i) => {
   const b = document.createElement('button');
   b.className = 'ship';
@@ -134,9 +138,9 @@ const cancelGesture = bindInput({
   lock:cell=>combat.lock(cell),fitButton: el('fit'),
 });
 
-const combat=new Combat(state,{paint,settings,damage,notify,resetZoom,cancel:cancelGesture,restart,setView});
+const combat=new Combat(state,{paint,settings,damage,weather,audio,notify,resetZoom,cancel:cancelGesture,restart,setView});
 function restart(){
-  cancelGesture();combat.reset();
+  cancelGesture();combat.reset();weather.clear();audio.stopSpeech();audio.ambience(0,false);
   state.fleet=initialFleet();state.selected=0;
   setSea(false);setView('table');
 }
@@ -157,7 +161,7 @@ function setView(view) {
   state.moving = true;
   transition = {
     start: performance.now(),
-    duration: reduced.matches ? 1 : 810,
+    duration: settings.fast || reduced.matches ? 1 : 810,
     from: viewAmount,
     to: table ? 0 : 1,
   };
@@ -314,6 +318,7 @@ function resize() {
   for (const [name, value] of Object.entries(vars)) game.style.setProperty('--' + name, value + 'px');
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3400000 / (w * h))));
   renderer.setSize(w, h, false);
+  weather.area=top/h;
   bridge.resize(w, h, top / h - (compact ? 0.079 : 0.095));
   chart.resize(w, h);
   chart.project(viewAmount);
@@ -337,11 +342,13 @@ function animate(now) {
   last = now;
   combat.tick(now);
   advanceView(now);
+  weather.update(now,combat,viewAmount,quality);
+  weather.uniforms(bridge.backdrop,quality);
   renderer.clear();
   if(combat.shot?.fly){
-    flight.render(renderer,time,combat.shot,now-combat.shot.start,settings);
+    flight.render(renderer,time,combat.shot,now-combat.shot.start,{...settings,quality,flash:combat.shot.flash,night:weather.night,storm:weather.storm});
   }else{
-    damage.render(now,viewAmount,settings,bridge,chart);
+    damage.render(now,viewAmount,settings,bridge,chart,quality,time);
     bridge.render(renderer, time, viewAmount);
     if (viewAmount < 1) chart.render(renderer, time, viewAmount);
     else compass();

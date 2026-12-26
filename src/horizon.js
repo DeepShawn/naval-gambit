@@ -15,7 +15,8 @@ const fragmentShader = `
   uniform float time;
   uniform sampler2D field;
   uniform vec4 escorts[5];
-  const vec3 sun = vec3(-.14925,.037,-.98797);
+  uniform float night,storm,dawn,lightning,bolt,quality;
+  vec3 sun;
   float noise(vec2 x) {
     vec2 i=floor(x), f=fract(x);
     return texture2D(field,(i+f*f*(3.-2.*f)+.5)/256.).r;
@@ -25,6 +26,7 @@ const fragmentShader = `
     mat2 stepper=mat2(1.64,1.23,-1.23,1.64);
     float amp=.515;
     for(int i=0;i<6;i++) {
+      if(i>3 && quality<.5)break;
       result += amp*noise(p);
       p = stepper*p + vec2(5.4,-13.1);
       amp *= .493;
@@ -71,6 +73,21 @@ const fragmentShader = `
     float nearHill=(ridge(angle+4.7)-.32)*.093*coast-.007;
     color=mix(color, mix(vec3(.338,.352,.43),vec3(.87,.52,.334),beam),smoothstep(-.001,.0005,farHill-y)*.84);
     color=mix(color, mix(vec3(.16,.238,.328),vec3(.74,.391,.237),beam),smoothstep(-.001,.0005,nearHill-y)*.86);
+    vec3 twilight=mix(vec3(.17,.255,.374),vec3(.04,.079,.143),smoothstep(0.,.28,y));
+    vec3 overcast=mix(vec3(.19,.252,.286),vec3(.034,.06,.097),smoothstep(.29,.64,cover));
+    twilight=mix(twilight,overcast,.22+.64*storm);
+    twilight+=vec3(.16,.17,.19)*glow*(1.-storm);
+    twilight*=1.-.36*smoothstep(-.001,.001,farHill-y);
+    color=mix(color,twilight,night);
+    color=mix(color,color*vec3(.93,1.08,1.21)+vec3(.021,.058,.093),dawn);
+    float mist=exp(-abs(y)*52.)*(.49+.35*stream)*(1.-dawn);
+    color=mix(color,mix(vec3(.936,.66,.524),vec3(.224,.304,.37),night),mist*.58);
+    if(lightning>.0){
+      float dx=angle-bolt;
+      float boltX=.17*y+.015*(noise(vec2(y*65.,5.))-.5)+.006*(noise(vec2(y*248.,9.))-.5);
+      float arc=exp(-abs(dx+boltX)*703.)*(1.-smoothstep(.14,.29,y));
+      color+=lightning*vec3(.69,.84,1.)*(arc*2.64+.39*cover+exp(-abs(dx)*6.)*.61);
+    }
     return color;
   }
 
@@ -78,14 +95,16 @@ const fragmentShader = `
     float down = -dir.y;
     vec2 p = cameraPosition.xz + cameraPosition.y * dir.xz/max(.001,down);
     float distanceToEye = length(p-cameraPosition.xz);
-    float t = time*.66;
+    float t = time*(.66+storm*.97);
     vec2 u=p*vec2(.128,.207);
     // Wave trains of different wavelengths travel across the surface.
+    u+=vec2(.45,.63)*sin(u.yx*vec2(.71,.58)+vec2(.33,.64)*t)+.48*noise(u*.46+t*.17);
     float a = noise(u+vec2(.29*t,-.51*t));
     float b = noise(u*2.45 + vec2(-.5*t,.64*t)+a);
     float c = noise(u*vec2(5.4,6.7) + vec2(.19*t,-.67*t)+b);
     float d = texture2D(field,(u*vec2(13.,19.)+vec2(t,-t)+a+c)/256.).a;
     float micro = texture2D(field,(u*vec2(34.,53.)+vec2(-t,-t)+a+c)/256.).b;
+    float detail=texture2D(field,(u*vec2(59.,95.)+vec2(t,-t)+d+c)/256.).g;
     float swell = .39*a+.34*b+.22*c+.115*d+.03*micro;
     float rough = b*.26+.37*c+.26*d+.11*micro;
     float bright = smoothstep(.39,.74,swell);
@@ -100,6 +119,16 @@ const fragmentShader = `
     base += vec3(.26,.295,.326)*smoothstep(.72,.88,rough);
     vec3 haze=mix(vec3(.553,.506,.51),vec3(1.12,.54,.27),beam);
     base=mix(base,haze,clamp(.83*exp(-down*154.)+.17*exp(-down*23.),0.,1.));
+    float fine=.52*micro+.48*detail-.5;
+    base+=fine*vec3(.146,.142,.16)*(.4+down*1.6);
+    vec3 dusk=mix(vec3(.009,.037,.063),vec3(.132,.24,.335),bright);
+    dusk+=vec3(.13,.22,.287)*(fine+rough-.5)*.47;
+    dusk+=vec3(.36,.51,.63)*light*smoothstep(.51,.77,rough)*(.55-.36*storm);
+    dusk=mix(dusk,vec3(.17,.235,.316),.92*exp(-down*56.));
+    float breaking=smoothstep(.65,.845,swell+fine*.128);
+    base=mix(base,dusk,night);
+    base+=vec3(.56,.66,.72)*breaking*(.08+.7*storm);
+    base+=vec3(.52,.68,1.)*lightning*(bright*.57+exp(-abs(angle-bolt)*7.)*rough);
     // Approximate only the visible friendly hulls in the wave reflections.
     // Each vector encodes centre X, range, projected length, and hull slope.
     if(dir.z<-.55 && down<.17){
@@ -124,6 +153,7 @@ const fragmentShader = `
     return base;
   }
   void main(){
+    sun=normalize(vec3(-.14925,.037+.128*dawn,-.98797));
     vec3 dir=normalize(direction);
     float angle=atan(dir.x,-dir.z);
     float dist=length(dir-sun);
@@ -137,6 +167,7 @@ const fragmentShader = `
 export function horizon(noise) {
   const material = new T.ShaderMaterial({
     uniforms: {
+      night:{value:0},storm:{value:0},dawn:{value:0},bolt:{value:0},lightning:{value:0},quality:{value:2},
       field: { value: noise },
       time: { value: 0 },
       escorts: { value: Array.from({ length: 5 }, () => new T.Vector4()) },

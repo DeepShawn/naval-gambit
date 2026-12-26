@@ -418,6 +418,11 @@ export class Bridge {
     const sun = new T.DirectionalLight(0xffbb79, 2.75);
     sun.position.set(-3, 1.6, -10);
     scene.add(sun);
+    this.sun=sun;
+    this.fogSunset=scene.fog.color.clone();
+    this.fogNight=new T.Color(0x233649);
+    this.evening=sun.color.clone();
+    this.moon=new T.Color(0x90b7e5);
     this.displays = cabin(scene);
     const foam = new T.MeshBasicMaterial({
       map: wakeTexture(),
@@ -503,6 +508,13 @@ export class Bridge {
   }
   render(renderer, t, v) {
     const cam = this.camera;
+    const sky=this.backdrop.material.uniforms;
+    const night=sky.night.value,bolt=sky.lightning.value,storm=sky.storm.value;
+    this.sun.color.copy(this.evening).lerp(this.moon,night);
+    this.sun.intensity=2.75-1.84*night+bolt*4.3;
+    this.scene.fog.color.copy(this.fogSunset).lerp(this.fogNight,night).addScalar(.18*bolt);
+    this.scene.fog.density=.00138+storm*.00096-sky.dawn.value*.00113;
+    this.birds.visible=night<.44;
     this.displays.forEach(({screen,dim},i)=>{
       const failed=(i*7+3)%10<Math.floor((this.damage||0)*.51);
       screen.material.color.setScalar(failed?.006:(dim+(1-dim)*v)*(1-(this.dimming||0)*.88));
@@ -522,8 +534,8 @@ export class Bridge {
     cam.updateProjectionMatrix();
     this.backdrop.material.uniforms.time.value = t;
     this.fleet.forEach((mesh, i) => {
-      mesh.position.y = 0.114 * Math.sin(t * 0.91 + 2 * i) - 0.08;
-      mesh.rotation.z = 0.006 * Math.sin(t * 0.74 + 2 * i);
+      mesh.position.y = (0.114+.42*storm) * Math.sin(t * 0.91 + 2 * i) - 0.08;
+      mesh.rotation.z = (0.006+.023*storm) * Math.sin(t * 0.74 + 2 * i);
     });
     this.birds.position.x = 6 + Math.sin(t * 0.043) * 42;
     for (const [i, bird] of this.birds.children.entries()) {

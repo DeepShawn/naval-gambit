@@ -99,7 +99,7 @@ export class ShellCamera {
     this.backdrop=horizon(noise);
     scene.add(this.backdrop);
     scene.add(new T.HemisphereLight(0xe8f6ff,0x445665,1.6));
-    const lamp=new T.DirectionalLight(0xffc690,2.76);lamp.position.set(6,4,-6);scene.add(lamp);
+    const lamp=new T.DirectionalLight(0xffc690,2.76);lamp.position.set(6,4,-6);scene.add(lamp);this.sun=lamp;
     this.flash=new T.PointLight(0xffbf58,0,31);
     this.flash.position.set(.07,muzzle,-1.6);scene.add(this.flash);
     const [deck,barrels]=gunBattery();this.gun=barrels;
@@ -141,6 +141,8 @@ export class ShellCamera {
   }
   render(renderer,time,shot,elapsed,{flash,shake,quality=2,night=0,storm=0}) {
     const start=230, u=clamp((elapsed-start)/(shot.impact-start)), after=Math.max(0,(elapsed-shot.impact)/1000);
+    this.sun.intensity=2.76-1.67*night;
+    this.sun.color.setRGB(1.-night*.59,.566,.28+night*.66);
     const c=this.camera;
     c.aspect=renderer.domElement.clientWidth/renderer.domElement.clientHeight;
     const pos=trajectory(u), dir=tangent(u), follow=ease(u,0,.16), dive=ease(u,.54,1);

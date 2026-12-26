@@ -45,7 +45,7 @@ export class Combat {
    const cover=el('safety'),fire=el('fire');
    bindPress(cover,()=>{
      if(!this.ready() || state.armed)return;
-     state.armed=true;
+     state.armed=true;ui.audio.arm();
      this.render();
    });
    bindPress(fire,()=>{
@@ -65,7 +65,7 @@ export class Combat {
  reset(){
    this.game=null;this.shot=null;this.side=0;this.reports=[];
    Object.assign(this.state,{locked:false,busy:false,enemy:false,armed:false,target:null,home:null,away:null});
-   el('result').hidden=true;
+   el('game').removeAttribute('data-finale');el('result').hidden=true;
  }
  begin(){
    this.game=new Battle(this.state.fleet,randomFleet());
@@ -86,7 +86,7 @@ export class Combat {
      s.target=null;
      this.ui.notify(coordinate(cell)+' 已射击，请选择其他坐标',true);
    }else{
-     s.target=s.target&&key(s.target)===key(cell)?null:{...cell};
+     s.target=s.target&&key(s.target)===key(cell)?null:{...cell};if(s.target)this.ui.audio.lock();
    }
    this.ui.paint();
  }
@@ -124,6 +124,8 @@ export class Combat {
    const fast=this.ui.settings.fast;
    const fly=!incoming&&!fast;
    this.shot={side,cell,incoming,fly,start:performance.now(),impact:fast?0:incoming?620:1720,duration:fast?145:incoming?1610:2790,result:null};
+   if(!fly)this.ui.audio.gun(incoming);
+   this.shot.fired=!fly;
    el('game').toggleAttribute('data-flight',fly);
    el('flight').hidden=!fly;
    this.ui.paint();
@@ -134,7 +136,9 @@ export class Combat {
    const {hit,sunk,cell}=result;
    const report=sunk!==null?'击沉'+SHIPS[sunk].name:hit?'命中':'落空';
    shot.message=report;
-   if(hit && shot.incoming)this.ui.damage.hit();
+   this.ui.audio.impact(hit,shot.incoming);
+   this.ui.audio.say((shot.incoming?'敌方，':'')+coordinate(cell)+'，'+report+'！');
+   if(hit && shot.incoming)this.ui.damage.hit(!this.ui.settings.fast&&this.ui.weather.allowFlash(performance.now()));
    const text=(shot.incoming?'敌方':'我方')+' '+coordinate(cell)+' · '+report;
    this.reports.unshift({text,tone:hit?(shot.incoming?'alert':'hit'):''});
    this.reports.length=Math.min(this.reports.length,2);
@@ -144,6 +148,11 @@ export class Combat {
    const shot=this.shot;
    if(!shot)return;
    const elapsed=now-shot.start;
+   if(!shot.fired && elapsed>=230){
+     this.ui.audio.gun(false);
+     shot.flash=this.ui.weather.allowFlash(now);
+     shot.fired=true;
+   }
    if(elapsed>=shot.impact && !shot.result)this.impact(shot);
    if(elapsed<shot.duration)return;
    el('flight').hidden=true;el('game').removeAttribute('data-flight');
@@ -163,6 +172,9 @@ export class Combat {
    const won=this.game.winner===this.side;
    this.state.busy=true;
    this.ui.setView('bridge');
+   this.ui.weather.finish(won);
+   el('game').toggleAttribute('data-finale',true);
+   el('result').classList.toggle('instant',this.ui.settings.fast);
    el('resultTitle').textContent=won?'海战胜利':'舰队覆没';
    el('resultText').textContent=won?'敌方五艘舰船已全部沉没。':'我方舰队全部沉没。';
    const intel=this.state.away;

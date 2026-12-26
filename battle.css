@@ -126,19 +126,16 @@
 #damage,#damage>* {position:absolute;pointer-events:none;inset:0}
 #damage {z-index:-1}
 #glass {width:100%;height:36%;mask-image:linear-gradient(black 68%,transparent 99%);-webkit-mask-image:linear-gradient(black 68%,transparent 99%)}
-#smoke:before,#smoke:after {
-  content:'';position:absolute;width:43%;height:60%;bottom:19%;
-  background:radial-gradient(ellipse at 25% 65%,#030507 4%,transparent 36%),
-    radial-gradient(ellipse at 13% 52%,#282c32 5%,transparent 35%),
-    radial-gradient(ellipse at 29% 44%,#2e3035 6%,transparent 33%),
-    radial-gradient(ellipse at 17% 33%,#111216 6%,transparent 39%);
-  animation:smoulder 5s ease-in-out infinite alternate;
-}
-#smoke:after {right:-11%;bottom:24%;animation-delay:-3s}
-@keyframes smoulder {from{transform:translate(-8%,5%)} to{transform:translate(5%,-38%) scale(1.2)}}
+#smoke {width:100%;height:100%}
 #alarm {background:radial-gradient(ellipse,#fb221000 30%,#fa24141f 46%,#ff2713b0 100%);box-shadow:inset 0 0 70px #ff1e1e88}
 #alarm:before {
   position:absolute;content:'舰桥警报   ·   我方中弹';left:50%;top:15%;transform:translateX(-50%);
   padding:.61em 1em;background:#8f150ed9;color:#fff;letter-spacing:.18em;font-weight:bold;white-space:nowrap
 }
-@media(prefers-reduced-motion:reduce){#smoke:before,#smoke:after {animation:none}}
+
+#weather {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;}
+#game[data-finale] header,#game[data-finale] #look {display:none}
+#result:not(.instant) {animation:showResult 1.2s 1.58s both}
+#result {background:linear-gradient(transparent 40%,#000a14a8);padding-top:30vh}
+@keyframes showResult {from{opacity:0}to{opacity:1}}
+@media(max-height:500px){#result{padding-top:4vh}.resultBody>svg{display:none}}
