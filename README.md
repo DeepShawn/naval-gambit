@@ -1,10 +1,12 @@
 # 海战棋 · Naval Gambit
 
+[在线游玩](https://deepshawn.github.io/naval-gambit/)
+
 在旗舰舰桥指挥五艘舰船，用战术桌上的 10 × 10 海图搜索对手。支持三档单人 AI 和双人同屏。使用 Three.js 0.170.0、原生 ES 模块、Web Audio 和浏览器语音合成，舰船、仪表、天气、爆炸和音效均由代码生成。
 
 ## 开始游戏
 
-使用支持 WebGL 2 的现代浏览器。无需安装依赖或构建，首次加载需要联网获取固定版本的 Three.js。将整个目录部署到静态站点即可。GitHub Pages 可选择 `main` 分支的根目录，所有站内路径均为相对路径。
+使用支持 WebGL 2 的现代浏览器。无需安装依赖或构建，首次加载需要联网获取固定版本的 Three.js。将整个目录部署到静态站点即可。本站从 `gh-pages` 分支的根目录发布，所有站内路径均为相对路径。维护时先测试并推送 `main`，再从同一提交执行 `git push origin main:gh-pages` 发布。
 
 本地调试请通过 HTTP 访问。电脑已有 Python 3 时，在项目根目录执行以下命令，打开 <http://localhost:3000/>。
 
