@@ -106,6 +106,7 @@ const fragmentShader = `
       float bearing=dir.x/(-dir.z);
       for(int i=0;i<5;i++){
         vec4 hull=escorts[i];
+        if(hull.z<.01)continue;
         float dx=(bearing*(hull.y+cameraPosition.z)-hull.x)/(1.-bearing*hull.w);
         float u=dx/hull.z;
         float z=hull.y+cameraPosition.z+dx*hull.w;

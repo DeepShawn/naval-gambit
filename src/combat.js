@@ -52,6 +52,11 @@ export class Combat {
      if(this.ready() && state.armed)this.launch(this.side,state.target);
    });
    el('again').onclick=ui.restart;
+   el('flight').onclick=()=>{
+     if(!this.shot?.fly)return;
+     this.shot.start=performance.now()-this.shot.duration;
+     this.tick(performance.now());
+   };
  }
  ready(){
    const s=this.state;
@@ -116,7 +121,11 @@ export class Combat {
    const incoming=side!==this.side;
    if(this.state.enemy===incoming)this.ui.resetZoom();
    Object.assign(this.state,{busy:true,armed:false,enemy:!incoming,target:cell});
-   this.shot={side,cell,incoming,start:performance.now(),impact:incoming?650:180,duration:incoming?1500:990,result:null};
+   const fast=this.ui.settings.fast;
+   const fly=!incoming&&!fast;
+   this.shot={side,cell,incoming,fly,start:performance.now(),impact:fast?0:incoming?620:1890,duration:fast?145:incoming?1610:2680,result:null};
+   el('game').toggleAttribute('data-flight',fly);
+   el('flight').hidden=!fly;
    this.ui.paint();
  }
  impact(shot){
@@ -124,6 +133,8 @@ export class Combat {
    shot.result=result;
    const {hit,sunk,cell}=result;
    const report=sunk!==null?'击沉'+SHIPS[sunk].name:hit?'命中':'落空';
+   shot.message=report;
+   if(hit && shot.incoming)this.ui.damage.hit();
    const text=(shot.incoming?'敌方':'我方')+' '+coordinate(cell)+' · '+report;
    this.reports.unshift({text,tone:hit?(shot.incoming?'alert':'hit'):''});
    this.reports.length=Math.min(this.reports.length,2);
@@ -135,6 +146,7 @@ export class Combat {
    const elapsed=now-shot.start;
    if(elapsed>=shot.impact && !shot.result)this.impact(shot);
    if(elapsed<shot.duration)return;
+   el('flight').hidden=true;el('game').removeAttribute('data-flight');
    this.shot=null;
    this.state.target=null;
    if(this.game.winner!==null){

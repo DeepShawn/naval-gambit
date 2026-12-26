@@ -42,6 +42,10 @@
   <main id="game" data-view="table">
     <canvas id="ocean" aria-label="舰桥与立体战术海图"></canvas>
     <div id="shading"></div>
+    <div id="damage" hidden aria-hidden="true">
+      <canvas id="glass" width="1600" height="900"></canvas><div id="smoke"></div><div id="alarm"></div>
+    </div>
+    <button id="flight" hidden aria-label="跳过炮弹镜头"><span id="flightText"></span><small>轻触屏幕跳过</small></button>
     <header>
       <div class="brand">
         <svg class="emblem" viewBox="0 0 68 58" aria-hidden="true">

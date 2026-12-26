@@ -73,6 +73,28 @@ const water = `
     gl_FragColor=vec4(col,1.);
   }
 `;
+const fires = `
+ varying vec2 p;
+ uniform float clock;
+ uniform sampler2D chartData,noiseTex;
+ void main(){
+   vec4 data=texture2D(chartData,(floor(p)+.5)/10.);
+   if(data.g<.5 && data.b<.5)discard;
+   vec2 q=fract(p)-.5;
+   if(data.b>.5){
+      float d=abs(abs(q.x)-abs(q.y));
+      float a=(1.-smoothstep(.025,.059,d))*(1.-smoothstep(.19,.31,length(q)));
+      gl_FragColor=vec4(.99,.45,.28,a*.96);return;
+   }
+   vec2 f=fract(p);
+   float eddy=texture2D(noiseTex,(p*4.+vec2(0.,clock*1.8))/256.).g;
+   q.x+=.09*(eddy-.5)-.045*sin(p.y*5.+clock*3.);
+   float flame=length(q*vec2(1.41,1.05-eddy*.32));
+   float core=1.-smoothstep(.07,.26,flame);
+   float aura=1.-smoothstep(.03,.45,flame);
+   gl_FragColor=vec4(1.,.19+.73*core,.04+.36*core,aura);
+ }
+`;
 const highlight = `
   varying vec2 p;
   uniform vec2 span;
@@ -237,7 +259,10 @@ export class Chart {
       }),
       0
     );
-    this.scene.add(this.labels, this.water);
+    this.fire=flat(10,10,new T.ShaderMaterial({uniforms:this.water.material.uniforms,
+      vertexShader:plan,fragmentShader:fires,depthTest:false,depthWrite:false,transparent:true}),.18);
+    this.fire.renderOrder=6;
+    this.scene.add(this.labels,this.water,this.fire);
     const shadow = new T.MeshBasicMaterial({ map: contactTexture(), transparent: true, depthWrite: false });
     this.fleet = ships.map((geometry, i) => {
       const root = new T.Group(),
@@ -280,6 +305,7 @@ export class Chart {
       if(m===HIT)texels[4*k+1]=255;
       if(m===SUNK)texels[4*k+2]=255;
     });
+    this.fire.visible=!!intel?.hits;
     this.marks.needsUpdate=true;
     const c=enemy && state.target;
     this.water.material.uniforms.target.value.set(c?c.x:-1,c?c.y:-1);
@@ -375,6 +401,7 @@ export class Chart {
           height * transition * 0.93)) /
         height -
       1;
+    m[8]+=(this.shake||0)*.015;m[9]+=(this.shake||0)*.009;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
   }

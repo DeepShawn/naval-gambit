@@ -1,4 +1,6 @@
 import T from './three.js';
+import { ShellCamera } from './shell.js';
+import { Damage } from './damage.js';
 import { Combat } from './combat.js';
 import { SHIPS, initialFleet, randomFleet, valid, extent, rotated, conflict } from './rules.mjs';
 import { buildShips } from './ships.js';
@@ -35,6 +37,8 @@ const bridge = new Bridge(ships, noise),
   chart = new Chart(ships, noise, el('chart'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
+const flight=new ShellCamera(ships,noise),damage=new Damage();
+const settings={flash:!reduced.matches,shake:!reduced.matches,fast:reduced.matches};
 const buttons = SHIPS.map(({ name, length }, i) => {
   const b = document.createElement('button');
   b.className = 'ship';
@@ -102,7 +106,8 @@ function paint() {
   el('back').querySelector('span').textContent = locked ? '调整布阵' : '继续布阵';
   if(locked)combat.render();
   chart.update(state);
-  bridge.update(fleet);
+  damage.update(state.home);
+  bridge.update(fleet,state.home);
 }
 function move(i, pose) {
   const message = conflict(state.fleet, i, pose);
@@ -129,7 +134,7 @@ const cancelGesture = bindInput({
   lock:cell=>combat.lock(cell),fitButton: el('fit'),
 });
 
-const combat=new Combat(state,{paint,notify,resetZoom,cancel:cancelGesture,restart,setView});
+const combat=new Combat(state,{paint,settings,damage,notify,resetZoom,cancel:cancelGesture,restart,setView});
 function restart(){
   cancelGesture();combat.reset();
   state.fleet=initialFleet();state.selected=0;
@@ -333,9 +338,14 @@ function animate(now) {
   combat.tick(now);
   advanceView(now);
   renderer.clear();
-  bridge.render(renderer, time, viewAmount);
-  if (viewAmount < 1) chart.render(renderer, time, viewAmount);
-  else compass();
+  if(combat.shot?.fly){
+    flight.render(renderer,time,combat.shot,now-combat.shot.start,settings);
+  }else{
+    damage.render(now,viewAmount,settings,bridge,chart);
+    bridge.render(renderer, time, viewAmount);
+    if (viewAmount < 1) chart.render(renderer, time, viewAmount);
+    else compass();
+  }
   requestAnimationFrame(animate);
 }
 paint();

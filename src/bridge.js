@@ -467,10 +467,11 @@ export class Bridge {
     }
     scene.add(this.birds);
   }
-  update(fleet) {
+  update(fleet,home) {
     this.fleet.forEach((m, i) => {
       const [bearing, distance, , angle] = stations[i],
         p = fleet[i];
+      m.visible=!home?.wrecks[i];
       const len = SHIPS[i].length;
       const dx = p.x + (p.vertical ? 0.5 : len * 0.5) - 5,
         dz = p.y + (p.vertical ? len * 0.5 : 0.5) - 5;
@@ -478,7 +479,8 @@ export class Bridge {
       m.position.set((bearing + dx * 0.012) * range, 0, -range);
       m.rotation.y = angle + (p.vertical ? 0.32 : 0);
       const reflection = this.backdrop.material.uniforms.escorts.value[i];
-      reflection.set(m.position.x, range, stations[i][2] * Math.cos(m.rotation.y), Math.tan(m.rotation.y));
+      if(m.visible)reflection.set(m.position.x, range, stations[i][2] * Math.cos(m.rotation.y), Math.tan(m.rotation.y));
+      else reflection.set(4000,800,1,0);
     });
   }
   reset() {
@@ -501,7 +503,10 @@ export class Bridge {
   }
   render(renderer, t, v) {
     const cam = this.camera;
-    for (const { screen, dim } of this.displays) screen.material.color.setScalar(dim + (1 - dim) * v);
+    this.displays.forEach(({screen,dim},i)=>{
+      const failed=(i*7+3)%10<Math.floor((this.damage||0)*.51);
+      screen.material.color.setScalar(failed?.006:(dim+(1-dim)*v)*(1-(this.dimming||0)*.88));
+    });
     const wideField = T.MathUtils.clamp(0.484 / cam.aspect - 0.519, 0, 0.54);
     const field = 0.519 + (1 - v) * wideField;
     const offset = Math.atan((0.5 - this.horizonY) * field * 2);
@@ -512,6 +517,7 @@ export class Bridge {
       Math.sin(t * 0.466) * 0.0035 * v,
       'YXZ'
     );
+    cam.rotateZ((this.shake||0)*.028);cam.rotateX((this.shake||0)*.021);
     cam.fov = (2 * Math.atan(field / (1 - v + this.zoom * v)) * 180) / Math.PI;
     cam.updateProjectionMatrix();
     this.backdrop.material.uniforms.time.value = t;
