@@ -88,6 +88,7 @@ export class Combat {
     el('flight').onclick = () => {
       if (!this.shot?.fly) return;
       this.shot.skipped = true;
+      ui.audio.cutAir();
       this.shot.start = performance.now() - this.shot.duration;
       this.tick(performance.now());
     };
@@ -97,6 +98,7 @@ export class Combat {
     return !s.busy && !s.moving && s.enemy && s.view === 'table' && this.game?.canShoot(this.side, s.target);
   }
   reset() {
+    this.ui.audio.cutAir();
     this.game = null;
     this.shot = null;
     this.side = 0;
@@ -290,6 +292,7 @@ export class Combat {
     const elapsed = now - shot.start;
     if (!shot.fired && elapsed >= 230) {
       this.ui.audio.gun(false);
+      if (!shot.skipped && elapsed < 470) this.ui.audio.flyby();
       shot.flash = this.ui.weather.allowFlash(now);
       shot.fired = true;
     }

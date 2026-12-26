@@ -59,23 +59,33 @@ export class Damage {
         y1 = y + Math.sin(angle) * len;
       c.beginPath();
       c.moveTo(x, y);
+      const step = Math.ceil(len / 5);
+      for (let i = 1; i < step; i++) {
+        const wobble = (rnd() - 0.5) * 1.75;
+        c.lineTo(x + ((x1 - x) * i) / step + wobble, y + ((y1 - y) * i) / step - wobble);
+      }
       c.lineTo(x1, y1);
-      c.lineWidth = iteration * 0.29;
+      c.lineWidth = iteration * 0.54;
+      c.strokeStyle = '#061326af';
+      c.stroke();
+      c.lineWidth = iteration * 0.27;
       c.strokeStyle = '#d4f5ffbd';
       c.stroke();
       if (rnd() < 0.47) branch(x1, y1, angle + (rnd() - 0.5) * 1.9, len * 0.58, iteration - 2);
       branch(x1, y1, angle + (rnd() - 0.5) * 0.74, len * (0.76 + rnd() * 0.28), iteration - 1);
     }
     for (const [threshold, x, y] of [
-      [1, 275, 295],
-      [3, 1304, 180],
-      [7, 350, 58],
-      [10, 1130, 417],
-      [13, 692, 136],
-      [16, 830, 336],
+      [1, 573, 686],
+      [3, 1108, 554],
+      [7, 402, 247],
+      [10, 981, 793],
+      [13, 725, 331],
+      [16, 843, 584],
     ]) {
       if (level < threshold) continue;
-      for (let j = 0; j < 13; j++) branch(x, y, (j + rnd() * 0.84) * 0.483, 6 + rnd() * 28, 6);
+      const count = 6 + Math.floor(7 * rnd());
+      for (let j = 0; j < count; j++)
+        branch(x, y, ((j + rnd() * 0.86) * Math.PI * 2) / count, 7 + rnd() ** 2 * 32, 6);
       for (let j = 0; j < 21; j++) {
         const a = rnd() * Math.PI * 2,
           r = 1 + rnd() ** 2 * 36;
@@ -85,6 +95,9 @@ export class Damage {
             l = r * (0.67 + rnd() * 0.45);
           c.lineTo(x + Math.sin(angle) * l, y + Math.cos(angle) * l);
         }
+        c.closePath();
+        c.fillStyle = rnd() > 0.5 ? '#e9ffff33' : '#091a1d35';
+        c.fill();
         c.lineWidth = 0.24 + rnd() * 0.84;
         c.strokeStyle = '#e4fcff80';
         c.stroke();
@@ -99,7 +112,6 @@ export class Damage {
     this.draw(level);
     this.layer.hidden = !level;
     this.smoke.style.opacity = String(Math.min(0.81, Math.max(0, (level - 2) * 0.061)));
-    this.glass.style.opacity = String(0.52 + 0.025 * level);
     if (!level) this.impactTime = -Infinity;
   }
   hit(flash) {
@@ -118,6 +130,5 @@ export class Damage {
     bridge.dimming = this.flash && settings.flash ? power : 0;
     if (!this.level) return;
     this.alert.style.opacity = String(power * (this.flash && settings.flash ? 0.85 : 0.37));
-    this.glass.style.height = 39 + v * 61 + '%';
   }
 }

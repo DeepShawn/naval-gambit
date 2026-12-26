@@ -59,10 +59,11 @@ function bounds(i, { x, y, vertical }) {
   return [x, y, x + (vertical ? 0 : n), y + (vertical ? n : 0)];
 }
 
-export function conflict(fleet, i, pose) {
+export function conflict(fleet, i, pose, explain = false) {
   const [left, top, right, bottom] = bounds(i, pose);
   if (!inside(pose) || right >= SIZE || bottom >= SIZE) return '超出海域';
-  let adjacent = false;
+  let adjacent = false,
+    example = null;
   for (let j = 0; j < fleet.length; j++) {
     if (i === j || !fleet[j]) continue;
     const [x, y, r, b] = bounds(j, fleet[j]);
@@ -70,7 +71,20 @@ export function conflict(fleet, i, pose) {
     // minimum Chebyshev distance between any two occupied squares.
     const gap = Math.max(left - r, x - right, top - b, y - bottom);
     if (gap <= 0) return '舰船重叠';
-    if (gap === 1) adjacent = true;
+    if (gap !== 1) continue;
+    adjacent = true;
+    if (explain) {
+      // Project the two intervals onto one another to identify the
+      // nearest occupied pair. Prefer a shared edge over a corner.
+      const a = { x: Math.max(left, Math.min(right, x)), y: Math.max(top, Math.min(bottom, y)) };
+      const c = { x: Math.max(x, Math.min(r, left)), y: Math.max(y, Math.min(b, top)) };
+      const diagonal = a.x !== c.x && a.y !== c.y;
+      if (!example || !diagonal) example = { a, c, diagonal };
+    }
+  }
+  if (example) {
+    const { a, c, diagonal } = example;
+    return coordinate(a) + (diagonal ? ' 斜贴 ' : ' 紧贴 ') + coordinate(c) + '，需空一格';
   }
   return adjacent ? '舰间需空一格' : '';
 }

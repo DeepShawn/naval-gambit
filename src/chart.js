@@ -2,6 +2,7 @@ import T from './three.js';
 import { Parts, canvasTexture } from './geometry.js';
 import { SIZE, SHIPS, inside, cells, perimeter } from './rules.mjs';
 import { HIT, SUNK, MISS, key } from './battle.mjs';
+import { weatherSteel } from './steel.js';
 import { fleetModel } from './ships.js';
 
 const half = SIZE / 2;
@@ -17,6 +18,7 @@ const water = `
   uniform sampler2D noiseTex, chartData;
   uniform vec2 target;
   uniform float clock, obscured, quality;
+  uniform vec4 hulls[5];
   float noise(vec2 x) {
     vec2 i=floor(x), f=fract(x);
     return texture2D(noiseTex,(i+f*f*(3.-2.*f)+.5)/256.).r;
@@ -40,6 +42,33 @@ const water = `
     float iso=abs(fract(contours)-.5)/max(.001,fwidth(contours));
     col += vec3(.018,.134,.15)*(1.-smoothstep(.15,.97,iso))*smoothstep(.5,1.05,length(p-5.)*.17);
     col += vec3(.045,.18,.218)*smoothstep(.69,.92,texture1);
+    // Low-angle reflections on the miniature sea. Each hull is either
+    // friendly or an already announced wreck.
+    vec2 leeway=p*vec2(4.1,11.8)+.64*noise(p*2.1+t);
+    float a=noise(leeway+vec2(t,-1.3*t));
+    float b=wave(leeway*1.28+vec2(-t,.4*t)+a);
+    float c=wave(leeway*3.72+vec2(2.*t,1.1*t)+b);
+    float comb=.39*a+.32*b+.29*c;
+    float sun=exp(-.84*abs((p.x-3.)+.19*p.y+(a-.5)*1.5));
+    float sparkle=smoothstep(.55,.84,comb);
+    col*=vec3(.91,1.03,.96)*(.87+.34*comb);
+    col+=vec3(.37,.51,.525)*sparkle*.36;
+    col+=vec3(.38,.275,.17)*sun*(.24+sparkle)*exp(-p.y*.25);
+    for(int i=0;i<5;i++){
+      vec4 vessel=hulls[i];
+      if(vessel.z<.01)continue;
+      vec2 diff=p-vessel.xy;
+      vec2 uv=vessel.w<.5?diff:vec2(-diff.y,diff.x);
+      float x=uv.x/vessel.z;
+      float narrow=smoothstep(.13,.51,x)+smoothstep(.3,.58,-x)*.42;
+      float waterline=.31*(1.-narrow)+.072*(comb-.45);
+      float edge=abs(uv.y)-waterline;
+      float shadow=exp(-max(0.,edge)*7.1)*(1.-smoothstep(.43,.56,abs(x)));
+      col*=1.-.55*shadow;
+      float wash=exp(-abs(edge)*16.)*(1.-smoothstep(.427,.53,abs(x)));
+      float flecks=smoothstep(.35,.75,comb+texture1*.21);
+      col+=vec3(.56,.684,.72)*wash*flecks*(.63+.37*narrow);
+    }
     vec4 data=texture2D(chartData,(floor(p)+.5)/10.);
     vec2 local=fract(p)-.5;
     float radius=length(local);
@@ -52,26 +81,29 @@ const water = `
     }
     if(obscured>.5) {
       float drift = noise(q*.54+t*.25);
-      float fog = .51*drift+.29*noise(q*1.36-t*.24+drift)+.20*noise(q*3.23+t*.41);
+      float mid=noise(q*1.36-t*.24+drift);
+      float fog = .5*drift+.29*mid+.21*noise(q*3.23+t*.41+mid);
       if(quality>.5)fog+=.108*(noise(q*7.2+fog-t*.13)-.5);
       float gap = data.b*(1.-smoothstep(.39,.68,radius+fog*.27-.14));
-      col = mix(col,vec3(.45,.56,.66),fog*1.17*(1.-gap));
+      vec3 bank=mix(vec3(.162,.234,.279),vec3(.636,.703,.73),smoothstep(.24,.82,fog));
+      bank+=.14*(mid-noise(q*1.36-t*.24+drift-.225));
+      col=mix(col,bank,(.25+.61*fog)*(1.-gap));
     }
     vec2 d=abs(fract(p+.5)-.5), pix=fwidth(p);
     vec2 dist=d/max(vec2(.0001),pix);
     float grid=1.-smoothstep(.12,1.04,min(dist.x,dist.y));
     float crosses=(1.-smoothstep(.032,.065,max(d.x,d.y)))*(1.-smoothstep(.32,1.12,min(dist.x,dist.y)));
-    col=mix(col,vec3(.28,.697,.811),grid*.64);
+    col=mix(col,vec3(.49,.8,.866),grid*.61);
     col=mix(col,vec3(.65,.935,1.),crosses*.65);
     float outer = edge/max(pix.x,pix.y);
-    col+=vec3(.05,.36,.42)*exp(-outer*.21);
+    col+=vec3(.04,.22,.24)*exp(-outer*.22);
     col=mix(col,vec3(.445,.932,.99),1.-smoothstep(.65,1.7,outer));
     if(data.r>.5){
-      col=mix(col,vec3(.47,.94,1.),(1.-smoothstep(.12,.16,radius))*.94);
-      col+=vec3(.4,.63,.71)*(1.-smoothstep(.011,.04,abs(radius-.205)));
+      col=mix(col,vec3(.76,.934,.95),(1.-smoothstep(.075,.124,radius))*.97);
+      col+=vec3(.22,.338,.364)*(1.-smoothstep(.0,.026,abs(radius-.188)));
     }
     if(data.g>.5) col+=vec3(.99,.21,.016)*exp(-radius*4.6);
-    if(data.b>.5) col=mix(col,vec3(.39,.115,.054),.53);
+    if(data.b>.5) col=mix(col,vec3(.29,.099,.057),.331);
     if(distance(floor(p),target)<.1){
       vec2 m=abs(local);
       float bars=1.-smoothstep(.012,.038,min(m.x,m.y));
@@ -92,26 +124,29 @@ const fires = `
    if(data.g<.5 && data.b<.5)discard;
    vec2 q=fract(p)-.5;
    if(data.b>.5){
+      // Leave the wreck visible underneath the radio confirmation marks.
+      q=(q-vec2(.318,.319))*1.89;
       float d=abs(abs(q.x)-abs(q.y));
-      float a=(1.-smoothstep(.025,.059,d))*(1.-smoothstep(.19,.31,length(q)));
-      gl_FragColor=vec4(.99,.45,.28,a*.96);return;
+      float a=(1.-smoothstep(.032,.089,d))*(1.-smoothstep(.19,.31,length(q)));
+      gl_FragColor=vec4(1.,.58,.322,a*.99);return;
    }
    // Flow is clipped to the hit cell, even in a strong crosswind.
    vec2 flow=p*vec2(6.3,4.2)+vec2(-clock*.57,clock*2.71);
    float a=texture2D(noiseTex,flow/256.).g;
    float b=texture2D(noiseTex,(flow*2.43+a)/256.).b;
    float c=texture2D(noiseTex,(flow*4.3+b)/256.).r;
-   float eddy=.51*a+.31*b+.18*c-.5;
+   float g=texture2D(noiseTex,(flow*8.2-c)/256.).b;
+   float eddy=.37*a+.29*b+.22*c+.12*g-.5;
    float lift=.16-q.y;
    float drift=q.x+eddy*.19-lift*lift*.29;
-   float radius=length(vec2(drift*1.65,(lift-.14)*.9));
-   float heat=1.04-radius*2.75+eddy*.86;
-   vec3 col=mix(vec3(.72,.08,.006),vec3(1.3,.47,.018),smoothstep(.12,.65,heat));
-   col=mix(col,vec3(1.5,1.26,.62),smoothstep(.46,.85,heat));
+   float radius=length(vec2(drift*1.23,(lift-.063)*1.007));
+   float heat=1.01-radius*3.23+eddy*1.39+(b-.5)*.23;
+   vec3 col=mix(vec3(.68,.067,.006),vec3(1.3,.47,.018),smoothstep(.12,.65,heat));
+   col=mix(col,vec3(1.5,1.26,.62),smoothstep(.65,1.04,heat));
    float soot=(1.-smoothstep(.08,.39,abs(drift-eddy*.27)))*smoothstep(.21,.43,lift)*(.84+eddy);
    float cut=1.-smoothstep(.36,.49,max(abs(q.x),abs(q.y)));
    float flame=smoothstep(-.08,.24,heat);
-   gl_FragColor=vec4(mix(vec3(.134,.15,.169)+eddy*.24,col,flame),cut*max(flame,soot));
+   gl_FragColor=vec4(mix(vec3(.088,.097,.114)+eddy*.29,col,flame),cut*max(flame,soot));
  }
 `;
 const highlight = `
@@ -160,9 +195,9 @@ function caseGeometry() {
       [-0.054, oct(5.96, 5.75, 0.33), 0x304151],
       [-0.04, oct(5.75, 5.585, 0.23), 0x182635],
       [-0.028, oct(5.68, 5.535, 0.21), 0x637986],
-      [-0.014, oct(5.6, 5.49, 0.2), 0x19313f],
+      [-0.014, oct(5.6, 5.49, 0.2), 0x222c2e],
     ],
-    0x0d2535
+    0x182426
   );
   for (const sign of [-1, 1]) {
     for (let j = 0; j < 3; j++) {
@@ -181,7 +216,7 @@ function createMarkings(narrow) {
   const tex = canvasTexture(dim, dim, (c, w, h) => {
     c.scale(w / 12, h / 12);
     c.translate(6, 6);
-    c.fillStyle = '#bbf4ff';
+    c.fillStyle = '#d4eee9';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.font = 'bold 50px Arial, sans-serif';
@@ -209,7 +244,7 @@ function createMarkings(narrow) {
       }
       c.shadowColor = '#04dfff';
       c.shadowBlur = 24;
-      c.fillStyle = '#76f7ff';
+      c.fillStyle = '#abede7';
       for (let j = 0; j < 3; j++) c.fillRect(side * 5.834 - 0.028, (j - 1) * 3.55 - 1.34, 0.056, 2.68);
       c.fillRect(-1.83, side * 5.638, 3.66, 0.031);
       c.shadowBlur = 0;
@@ -243,21 +278,25 @@ export class Chart {
   floor = new T.Plane(new T.Vector3(0, 1, 0), 0);
   constructor(ships, noise, area) {
     this.area = area;
-    this.scene.add(new T.HemisphereLight(0xe0f5ff, 0x274267, 1.71));
-    const light = new T.DirectionalLight(0xfff5db, 2.32);
+    this.scene.add(new T.HemisphereLight(0xd9edff, 0x314356, 1.41));
+    const light = new T.DirectionalLight(0xffe7c3, 2.18);
     light.position.set(-5, 10, -6);
-    const fill = new T.DirectionalLight(0x94eaff, 1.13);
+    const fill = new T.DirectionalLight(0x91ccf8, 0.88);
     fill.position.set(7, 4, 2);
     this.scene.add(light, fill);
     this.scene.add(
       new T.Mesh(
         caseGeometry(),
-        new T.MeshPhongMaterial({
-          vertexColors: true,
-          side: T.DoubleSide,
-          specular: 0x31404a,
-          shininess: 28,
-        })
+        weatherSteel(
+          new T.MeshPhongMaterial({
+            vertexColors: true,
+            side: T.DoubleSide,
+            specular: 0x31404a,
+            shininess: 40,
+          }),
+          2.1,
+          0.94
+        )
       )
     );
     this.labels = flat(12, 12, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }), 0.009);
@@ -268,6 +307,7 @@ export class Chart {
       new T.ShaderMaterial({
         uniforms: {
           chartData: { value: this.marks },
+          hulls: { value: SHIPS.map(() => new T.Vector4()) },
           quality: { value: 2 },
           target: { value: new T.Vector2(-1, -1) },
           clock: { value: 0 },
@@ -354,6 +394,8 @@ export class Chart {
     this.fleet.forEach((group, i) => {
       const sunk = !!intel?.wrecks[i];
       group.visible = !enemy || sunk;
+      const hull = this.water.material.uniforms.hulls.value[i];
+      hull.set(0, 0, 0, 0);
       if (!group.visible) return;
       const chosen = selected === i,
         dragging = chosen && preview;
@@ -364,13 +406,15 @@ export class Chart {
       const x = p.x - half + w / 2,
         z = p.y - half + h / 2;
       group.position.set(x, 0.02, z);
+      if (!dragging) hull.set(x + half, z + half, len, Number(p.vertical));
       group.rotation.y = p.vertical ? Math.PI * 0.5 : 0;
       const ship = group.children[1];
-      ship.position.y = sunk ? -0.071 : dragging ? 0.28 : 0;
+      ship.position.y = sunk ? -0.042 : dragging ? 0.28 : 0;
+      group.userData.bobbing = !sunk && !dragging;
       ship.rotation.x = sunk ? 0.47 : 0;
       ship.rotation.z = sunk ? -0.055 : 0;
-      ship.material.color.setHex(sunk ? 0x6d4c47 : 0xffffff);
-      ship.material.emissive.setHex(!chosen || locked ? 0 : invalid ? 0x872323 : 0x064558);
+      ship.material.color.setHex(sunk ? 0xc5a699 : 0xffffff);
+      ship.material.emissive.setHex(!chosen || locked ? 0 : invalid ? 0x872323 : 0x001b22);
       if (chosen) {
         this.selection.position.set(x, 0.009, z);
         this.selection.scale.set(w, h, 1);
@@ -462,6 +506,13 @@ export class Chart {
   }
   render(renderer, time, transition) {
     this.water.material.uniforms.clock.value = time;
+    this.fleet.forEach((g, i) => {
+      if (!g.visible || !g.userData.bobbing) return;
+      const ship = g.children[1];
+      ship.position.y = 0.012 + 0.009 * Math.cos(time * 1.31 + i * 4.8);
+      ship.rotation.x = 0.027 * Math.sin(time * 1.12 + i * 2.37);
+      ship.rotation.z = 0.007 * Math.cos(time * 0.83 + i * 1.7);
+    });
     this.project(transition);
     renderer.clearDepth();
     if (this.zoom > 1 && transition === 0) {

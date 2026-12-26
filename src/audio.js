@@ -32,10 +32,45 @@ export class Radio {
         this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 3.7), c.sampleRate);
         const data = this.noise.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        // Short early reflections from the bulkheads followed by the
+        // quieter, diffuse tail of a report travelling across the water.
+        const send = c.createConvolver();
+        const ir = c.createBuffer(2, Math.floor(c.sampleRate * 1.17), c.sampleRate);
+        for (let ear = 0; ear < 2; ear++) {
+          const samples = ir.getChannelData(ear);
+          let bass = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const t = i / c.sampleRate;
+            bass = 0.84 * bass + 0.16 * (Math.random() * 2 - 1);
+            samples[i] = t < 0.012 ? 0 : bass * 0.17 * Math.exp(-5.41 * t);
+          }
+          for (const [lag, strength] of [
+            [0.024, 0.49],
+            [0.041, -0.28],
+            [0.067, 0.31],
+            [0.173, 0.19],
+            [0.33, -0.104],
+          ]) {
+            samples[Math.floor((lag + 0.003 * ear) * c.sampleRate)] = strength;
+          }
+        }
+        send.normalize = false;
+        send.buffer = ir;
+        const muffled = c.createBiquadFilter();
+        muffled.frequency.value = 1740;
+        this.space = c.createGain();
+        this.space.gain.value = 0.41;
+        this.space.connect(send).connect(muffled).connect(this.output);
         this.surf = this.wind(670, 0.083, 0.057, 0.145);
         this.rumble = this.wind(123, 0.15, 0.022, 0.22);
-        this.engine = this.bus(0.036);
-        for (const f of [46, 46.8, 91]) {
+        this.engine = this.bus(0.023);
+        const rhythm = c.createOscillator(),
+          depth = c.createGain();
+        rhythm.frequency.value = 6.3;
+        depth.gain.value = 0.009;
+        rhythm.connect(depth).connect(this.engine.gain);
+        rhythm.start();
+        for (const f of [45, 45.6, 90.1, 135.4]) {
           const osc = c.createOscillator();
           osc.type = 'sine';
           osc.frequency.value = f;
@@ -80,11 +115,12 @@ export class Radio {
     if (c) this.output.gain.setTargetAtTime(this.settings.sound ? 0.56 : 0, c.currentTime, 0.03);
   }
   // Short noise and pressure envelopes use audio time, independent of FPS.
-  pulse(hz, end, level, duration, delay = 0, noise = false, attack = 0.009) {
+  pulse(hz, end, level, duration, delay = 0, noise = false, attack = 0.009, reflect = false) {
     const c = this.context;
     if (!c || c.state !== 'running' || !this.settings.sound) return;
     const start = c.currentTime + delay;
     const gain = this.bus(0);
+    if (reflect) gain.connect(this.space);
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.exponentialRampToValueAtTime(level, start + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
@@ -94,13 +130,19 @@ export class Radio {
       src.buffer = this.noise;
       src.loop = true;
       src.connect(sweep);
+      if (noise === 'air') {
+        sweep.type = 'bandpass';
+        sweep.Q.value = 1.17;
+      }
     }
     sweep.frequency.setValueAtTime(hz, start);
     sweep.frequency.exponentialRampToValueAtTime(end, start + duration * 0.74);
     sweep.connect(gain);
-    src.start(start);
+    if (noise) src.start(start, (hz * 0.037 + delay * 3.7) % 3.4);
+    else src.start(start);
     src.stop(start + duration + 0.02);
     src.onended = () => gain.disconnect();
+    return gain;
   }
   ambience(storm, tense) {
     const c = this.context;
@@ -134,20 +176,50 @@ export class Radio {
   }
   gun(distant) {
     const low = distant ? 0.51 : 1;
-    this.pulse(distant ? 870 : 6500, 238, 0.91 * low, 0.52, 0, true, 0.004);
-    this.pulse(108, 29, 0.71 * low, 0.9);
-    this.pulse(461, 65, 1.65 * low, 2.09, 0.029, true);
-    this.pulse(640, 127, 0.54 * low, 1.41, 0.18, true);
+    if (!distant) {
+      // Breech concussion and the much shorter supersonic crack.
+      this.pulse(6800, 371, 0.84, 0.31, 0, true, 0.003, true);
+      this.pulse(2110, 110, 0.68, 0.38, 0.037, true, 0.007, true);
+      this.pulse(154, 32, 0.54, 0.53, 0.008);
+    }
+    this.pulse(distant ? 648 : 1220, 144, 1.03 * low, 0.82, 0.013, true, 0.013, true);
+    this.pulse(83, 27, 0.44 * low, 1.14, 0.025);
+    this.pulse(451, 68, 1.56 * low, 2.09, 0.039, true, 0.027, true);
+    this.pulse(535, 122, 0.67 * low, 1.48, 0.202, true, 0.082, true);
+    this.pulse(313, 71, 0.53 * low, 1.72, 0.388, true, 0.12);
+  }
+  flyby() {
+    this.cutAir();
+    this.air = [
+      this.pulse(3340, 549, 0.29, 1.33, 0.118, 'air', 0.47),
+      this.pulse(567, 2280, 0.15, 1.14, 0.329, 'air', 0.64),
+    ];
+  }
+  cutAir() {
+    for (const bus of this.air || []) {
+      if (!bus) continue;
+      const now = this.context.currentTime;
+      const level = bus.gain.value;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(level, now);
+      bus.gain.setTargetAtTime(0, now, 0.017);
+    }
+    this.air = null;
   }
   impact(hit, near) {
     if (!hit) {
-      this.pulse(1340, 200, 0.34, 1.07, 0, true, 0.031);
-      this.pulse(4900, 1550, 0.23, 1.33, 0.08, true, 0.15);
+      this.pulse(744, 113, 0.73, 1.11, 0, true, 0.012, true);
+      this.pulse(114, 38, 0.29, 0.59);
+      this.pulse(1340, 200, 0.44, 1.07, 0, true, 0.031);
+      this.pulse(4900, 1550, 0.28, 1.33, 0.08, true, 0.15);
+      this.pulse(2780, 623, 0.21, 1.51, 0.394, true, 0.22);
       return;
     }
-    this.pulse(2940, 262, near ? 1.11 : 0.8, 0.52, 0, true);
+    this.pulse(2940, 262, near ? 1.08 : 0.8, 0.52, 0, true, 0.006, true);
+    this.pulse(6424, 630, 0.63, 0.37, 0.044, true, 0.009, true);
+    this.pulse(883, 215, 0.39, 0.83, 0.144, true, 0.017, true);
     this.pulse(135, 38, near ? 0.66 : 0.41, 0.83);
-    this.pulse(720, 131, 1.19, 1.84, 0.056, true);
+    this.pulse(720, 131, 1.19, 1.84, 0.056, true, 0.026, true);
     if (near) this.alarm();
   }
   alarm() {

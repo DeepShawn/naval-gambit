@@ -476,13 +476,6 @@ h2 {
   letter-spacing: 0.035em;
   touch-action: none;
 }
-.ship svg {
-  width: 100%;
-  height: auto;
-  stroke: none;
-  fill: currentColor;
-  color: #9fb5c9;
-}
 .ship-name {
   font-weight: 600;
   font-size: 1em;
@@ -509,10 +502,6 @@ h2 {
   box-shadow:
     inset 0 0 24px #11def016,
     0 0 12px #20e5ff12;
-}
-.ship[aria-pressed='true'] svg {
-  color: #83efff;
-  filter: drop-shadow(0 0 6px #28d7f847);
 }
 .ship[aria-pressed='true'] .ship-length i {
   background: #6cecf9;
@@ -587,10 +576,6 @@ h2 {
 #game[data-locked] #deployment,
 #game[data-enemy] #deployment {
   grid-template-rows: 9% 1fr 12%;
-}
-#game[data-locked] .ship svg,
-#game[data-enemy] .ship svg {
-  color: #8aafbd;
 }
 #look {
   position: absolute;
@@ -820,10 +805,6 @@ dialog strong {
   padding: 2px 0 3px;
   letter-spacing: 0;
   background-color: #102538ed;
-}
-.compact .ship svg {
-  width: 85%;
-  height: 44%;
 }
 .compact .ship-name {
   font-size: 0.89em;
@@ -1098,5 +1079,272 @@ dialog strong {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Bevels and hardware share the low raking light across the coaming. */
+:root {
+  --cyan: #8fe8e2;
+  --amber: #ffc572;
+  --edge-glint: #a8fff124;
+  --brushed: repeating-linear-gradient(0deg, #12141809 0, #141a2016 1px, #efeff30d 1.5px, transparent 3px);
+  --screw: radial-gradient(
+    circle,
+    #465256 0 1px,
+    #111619 1.6px 2px,
+    #647172 2.4px 3.2px,
+    #0b1112 3.5px 4.2px,
+    #c6c7b842 4.5px 5px,
+    transparent 5.4px
+  );
+}
+#shading {
+  background:
+    linear-gradient(180deg, #020810b0, transparent 12%, transparent 82%, #0205068f),
+    radial-gradient(ellipse 75% 74%, transparent 63%, #05101bbb);
+}
+#shading:after {
+  background: linear-gradient(transparent calc(var(--top) - 18px), #06111722 var(--top), #01060ad1 112%);
+}
+.emblem {
+  color: #b4f2ea;
+}
+nav,
+.utilities button,
+.bridge-tools {
+  background: linear-gradient(#1c2a30e8, #091216ef);
+  border-color: #86949794;
+  box-shadow:
+    inset 0 1px 2px #f7f6d529,
+    0 2px 4px #0509099e,
+    0 4px 12px #01060b4d;
+  border-radius: 6px;
+}
+nav button {
+  border-radius: 3px;
+}
+nav [aria-pressed='true'] {
+  background: linear-gradient(#19484c, #0e282d);
+  color: #adf7ec;
+  border-color: #6cb2b3cc;
+  box-shadow:
+    inset 0 1px 5px #041a20,
+    0 0 9px #6fe7db24;
+}
+.tabs button[aria-pressed='true'] {
+  color: #b2f4ed;
+  background: linear-gradient(0deg, #68ffdf1f, transparent);
+}
+.tabs button {
+  color: #b1c2c9;
+}
+.panel {
+  --bevel: 13px;
+  color: #e9eced;
+  background: linear-gradient(136deg, #ded9bc, #566368 8%, #2b3335 41%, #8e9792 67%, #4c5553 80%, #0c0d0e);
+  filter: drop-shadow(0 8px 15px #020203de);
+}
+.panel:before {
+  inset: 1px;
+  background: var(--brushed), linear-gradient(160deg, #596269, #1b2529 40%, #384146 90%);
+  box-shadow:
+    inset 0 0 0 1px #525a5b,
+    inset 0 0 0 4px #293034,
+    inset 0 0 0 5px #121718;
+}
+.panel:after {
+  --bevel: 9px;
+  inset: 5px;
+  background:
+    var(--screw) 0% 0%/17px 17px no-repeat,
+    var(--screw) 100% 100%/17px 17px no-repeat,
+    var(--brushed),
+    linear-gradient(116deg, #31393c 0%, #161e21 52%, #111719);
+  border: 1px solid #78817f4f;
+  box-shadow:
+    inset 0 1px #a6b3b336,
+    inset 0 0 15px #03050882;
+}
+.panel-head {
+  text-shadow: 0 2px 2px #000;
+  white-space: nowrap;
+}
+#deployment .panel-head h2 {
+  font-size: 1.28em;
+}
+.slashes {
+  background: var(--amber);
+  box-shadow: 0.39em 0 #a66c30;
+}
+.count span {
+  font-size: 0.82em;
+  letter-spacing: 0.04em;
+  color: #c4d0cd;
+}
+#roster {
+  gap: 2.9%;
+}
+.ship,
+.compact .ship {
+  background: linear-gradient(112deg, #2b363c, #222e33 48%, #192326), #141c20;
+  border: 1px solid #515c60;
+  border-bottom-color: #101517;
+  border-radius: 4px;
+  color: #e1e6e7;
+  box-shadow:
+    inset 0 1px 0 #e8f1e817,
+    inset 0 -3px 0 #071215,
+    0 0 0 2px #0c1315,
+    0 3px 3px #0e1112;
+}
+.ship {
+  grid-template-columns: 41% 1fr auto;
+  gap: 4%;
+  padding: 0 4.6% 0 3%;
+}
+.ship .broadside {
+  width: 100%;
+  height: auto;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 1px #0009) brightness(1.08);
+}
+.compact .ship .broadside {
+  width: 90%;
+  height: 45%;
+  object-fit: contain;
+}
+.ship-name {
+  font-size: 0.99em;
+  text-shadow: 0 1px 2px #030608;
+}
+.ship-name small {
+  display: block;
+  color: #abc2c7;
+  margin-top: 0.26em;
+  font:
+    500 0.735em/1.1 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+}
+.compact .ship-name small {
+  display: none;
+}
+.ship-length i {
+  width: 0.31em;
+  height: 0.85em;
+  transform: none;
+  background: linear-gradient(90deg, #8a9fa0, #a4b2b0);
+  box-shadow: 0 0 0 1.5px #101619;
+}
+.ship[aria-pressed='true'] {
+  border-color: #84c7c1;
+  color: #d8fff7;
+  background: radial-gradient(ellipse at 24% 28%, #295357, #113137 76%);
+  box-shadow:
+    inset 0 2px 9px #0a111380,
+    0 0 0 2px #0a1518,
+    0 0 14px #51fce317;
+}
+.ship[aria-pressed='true']:before {
+  background: #acfef3;
+  box-shadow: 0 0 8px #7effed;
+}
+.ship[aria-pressed='true'] .ship-length i {
+  background: #9affeb;
+  box-shadow: 0 0 6px #59fff36e;
+}
+.ship[aria-pressed='true'] small {
+  color: var(--cyan);
+}
+.actions button,
+.dialog-buttons button,
+.bridge-tools button {
+  background: var(--brushed), linear-gradient(175deg, #414e54, #252f35 68%, #232c30);
+  border-color: #637075;
+  border-bottom-color: #222c2e;
+  box-shadow:
+    0 0 0 2px #11181b,
+    inset 0 1px 0 #ddd9c829,
+    inset 0 -2px 0 #121c20,
+    0 4px 6px #0b0e11;
+  color: #ebefef;
+}
+.actions svg {
+  color: #c6d3d3;
+}
+.primary,
+#popup .primary,
+#options .primary {
+  background: var(--brushed), linear-gradient(#ffd083 0%, #f6b450 48%, #eba23f 98%);
+  border: 1px solid #f3c382;
+  border-bottom: 3px solid #a96820;
+  box-shadow:
+    0 0 0 2px #0e1415,
+    0 4px 7px #050609d6,
+    inset 0 1px 1px #fff2b994,
+    inset 0 -2px #9e5d2133;
+  color: #302110;
+  text-shadow: 0 1px 0 #ffe7b349;
+}
+.actions button:active,
+.primary:active {
+  transform: translateY(1px);
+}
+#clearance {
+  display: none;
+}
+#game[data-dragging] #clearance {
+  display: block;
+  position: absolute;
+  top: calc(var(--top) - 2.7em);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.44em 0.9em;
+  border: 1px solid #ac8b56;
+  border-radius: 4px;
+  background: #111818eb;
+  color: #ffd291;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: clamp(12px, 1.62vh, 17px);
+  box-shadow: 0 3px 10px #0006;
+}
+#game[data-dragging] #clearance.unsafe {
+  border-color: #ae5e4e;
+  color: #ffb39e;
+}
+#digits,
+#degrees {
+  color: #ffcb7e;
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  .ship-name small {
+    display: none;
+  }
+  .panel:after {
+    inset: 3px;
+    background: var(--brushed), linear-gradient(116deg, #31393c, #161e21);
+  }
+  .ship {
+    grid-template-columns: 33% 1fr auto;
+    gap: 4%;
+    padding-inline: 4%;
+  }
+  .ship-length i {
+    width: 0.24em;
+  }
+  #deployment .panel-head h2 {
+    font-size: 1.08em;
+  }
+  #game[data-dragging] #clearance {
+    font-size: 11px;
+    top: calc(var(--top) - 2.38em);
+  }
+}
+@media (max-width: 560px) {
+  .compact .ship .broadside {
+    object-fit: fill;
+    height: auto;
   }
 }

@@ -1,23 +1,53 @@
-// Small side elevations for the fleet controls, drawn against the same waterline.
-const hull = [
-  'M4 26H13L15 29H104L115 24L109 34H16L8 31Z M4 23H116L114 26H5ZM18 28V24H107V28Z M69 24V21H72V16H70V14H77V10H79V15H87V17H84V20H89V24Z M51 22H35L32 20H39L44 17L43 20H48Z M15 22H28L24 20H19L16 18Z',
-  'M6 26H29V24H75V22H85V24H96L113 21L108 31L101 34H16L10 31Z M31 24V20H39V17H44V21H49V15H47V12H55V20H61V14H59V11H69V14H67V16H71V19H74V24Z M13 25V22H23L26 25Z M78 22V19H87L90 22Z M92 23V20H101L105 23Z',
-  'M11 26L35 25V23H85V25L108 22L104 31L97 34H20L13 31Z M35 25V21H43V16H49V19H54V13H57V20H62V14H71V18H75V21H82V25Z M19 25V22H27L30 25Z M87 24V21H92L96 24Z',
-  'M14 27L20 26L28 23H87Q105 23 105 29Q105 34 87 34H33L20 31L13 30Z M61 23V16H65V13H72L74 16V23Z M20 27L17 18H22L26 25Z M20 31L16 36H21L26 32Z',
-  'M15 26H35V25H83V26L102 22L98 31L92 34H25L19 31Z M36 25L39 21H44V17H51V20H58V15H69L72 21H79V25Z M83 25V22H89L93 25Z',
-];
-const rigging = [
-  'M75 14V6M80 13V2M80 8H85V6H79M81 8L86 15M71 12H85M75 9H77M10 24V20M110 23V19',
-  'M9 26V20M26 20L40 10L62 6L81 20M37 17V10M41 18V6M39 10H45M42 8H47M64 14V1M58 7H70M61 4H68M5 20L19 23M34 20L17 17M82 20L100 17M95 21L112 19M109 24V17',
-  'M13 26V21M31 22L46 11L64 7L82 22M46 18V8M42 12H50M56 13V10M64 15V3M60 6H71M59 12H72M64 10H68M91 22L102 20M22 23L14 21',
-  'M12 27V31M20 29H11M65 16V9M68 14V6H71M71 15V10M55 19H79',
-  'M17 25V23M39 23L63 8L80 24M46 18V12M62 16V5H65M57 11H69M67 16V9M66 8H71M87 23L97 21',
-];
-export function profile(i) {
-  return `<svg aria-hidden="true" viewBox="0 0 120 40">
-    <path d="${hull[i]}"/>
-    <path d="${rigging[i]}" fill="none" stroke="currentColor" stroke-width="1.3"/>
-    <path d="M18 31H104" stroke="#071f31" opacity=".5" stroke-width="1.2"/>
-    <path d="M31 27H88" stroke="#082334" opacity=".66" stroke-width="1.5" stroke-dasharray="2.5 3.2"/>
-  </svg>`;
+import T from './three.js';
+
+// Render the actual fleet once into a small atlas. Previews are then ordinary
+// 2D canvases, so selecting and dragging ships adds no per-frame draw calls.
+export function profiles(renderer, ships) {
+  const width = 360,
+    height = 141;
+  const target = new T.WebGLRenderTarget(width, height * ships.length, { samples: 2 });
+  target.texture.colorSpace = T.SRGBColorSpace;
+  const scene = new T.Scene(),
+    camera = new T.OrthographicCamera(-5.24, 5.24, 2.05, -2.05, 0.1, 64);
+  const material = new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 18 });
+  const sun = new T.DirectionalLight(0xffedd1, 3.46);
+  sun.position.set(-4, 7, 4);
+  const rim = new T.DirectionalLight(0xaddaff, 3.73);
+  rim.position.set(1, 2, -5);
+  scene.add(sun, rim, new T.HemisphereLight(0xe0f4ff, 0xa0b3ba, 1.46));
+  ships.forEach((geo, i) => {
+    const vessel = new T.Mesh(geo, material);
+    vessel.position.set(0, i * 4.1 - 1.18 + (i === 3 ? 0.41 : 0), 0);
+    vessel.rotation.set(0.32, -0.19, 0.042);
+    vessel.scale.y = 1.1;
+    scene.add(vessel);
+  });
+  camera.position.set(0, 0, 18);
+  camera.top = (ships.length - 0.5) * 4.1;
+  camera.updateProjectionMatrix();
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+  const pixels = new Uint8Array(width * height * ships.length * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, width, height * ships.length, pixels);
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(0, 1);
+  target.dispose();
+  material.dispose();
+  return ships.map((_, i) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.className = 'broadside';
+    canvas.setAttribute('aria-hidden', 'true');
+    const c = canvas.getContext('2d'),
+      image = c.createImageData(width, height);
+    for (let row = 0; row < height; row++) {
+      const start = (i * height + height - 1 - row) * width * 4;
+      image.data.set(pixels.subarray(start, start + width * 4), row * width * 4);
+    }
+    c.putImageData(image, 0, 0);
+    return canvas;
+  });
 }

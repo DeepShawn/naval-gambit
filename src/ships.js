@@ -1,13 +1,14 @@
 import T from './three.js';
 import { Parts } from './geometry.js';
+import { coatShip } from './steel.js';
 import { SHIPS } from './rules.mjs';
 
-const steel = 0x9bafbf,
-  shadow = 0x43566b,
+const steel = 0x819197,
+  shadow = 0x364146,
   gunmetal = 0x526980,
-  rim = 0xd4e1e7,
+  rim = 0xadb6b8,
   white = 0xf4f7e9,
-  windowBlue = 0x162f42,
+  windowBlue = 0x10191e,
   brass = 0xffbf56,
   dark = 0x293e54;
 
@@ -36,6 +37,14 @@ function mast(b, x, y, z, h) {
   b.box(gunmetal, x, y + h * 0.8, z, 0.11, 0.16, 0.57, 0, 0.32);
   b.box(rim, x, y + h * 0.89, z, 0.11, 0.02, 0.57, 0, 0.32);
   b.box(brass, x, y + h * 1.13, z, 0.044, 0.045, 0.045);
+  b.rod(dark, [x, y + h, z], [x, y + h * 1.28, z], 0.011, 4);
+  for (const sign of [-1, 1]) {
+    b.rod(shadow, [x, y + h * 0.36, z], [x, y + h * 0.36, z + sign * 0.61], 0.016, 5);
+    b.rod(dark, [x, y + h * 0.36, z + sign * 0.57], [x, y + h * 0.73, z + sign * 0.57], 0.009, 4);
+    b.rod(shadow, [x, y + h * 0.36, z + sign * 0.6], [x, y + h * 0.81, z], 0.008, 3);
+    b.box(gunmetal, x, y + h * 0.69, z + sign * 0.16, 0.06, 0.042, 0.33);
+  }
+  b.box(0xb04b31, x - 0.13, y + h * 1.06, z, 0.224, 0.108, 0.022, 0, 0.21, 0.07);
 }
 function turret(b, x, y, s, r, n = 2) {
   b.cylinder(shadow, x, y + 0.065, 0, r, 0.13);
@@ -102,7 +111,7 @@ function carrier(b) {
       [0.57, deck, shadow],
       [0.628, deck, rim],
     ],
-    0x596d80
+    0x515b60
   );
   // Angled landing area, threshold markings, arresting wires and two catapults.
   for (const z of [-0.48, 0.035]) b.box(white, -1.88, 0.642, z, 6.19, 0.012, 0.028, 0, 0.115);
@@ -124,6 +133,21 @@ function carrier(b) {
   b.cylinder(rim, 0.02, 1.38, 0.445, 0.14, 0.29);
   b.cylinder(dark, 0.02, 1.55, 0.445, 0.125, 0.07);
   mast(b, 0.52, 1.465, 0.43, 0.84);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 23; i++) {
+      const x = -4.55 + i * 0.395;
+      const z = s * (x < 1.24 ? (s < 0 ? 0.82 : 0.59) : 0.485);
+      b.box(i % 2 ? shadow : gunmetal, x, 0.568, z, 0.32, 0.073, 0.106);
+      b.box(0x202629, x, 0.448, z, 0.18, 0.065, 0.071);
+      if (i % 5 === 0) b.box(0xe8bd60, x, 0.643, z, 0.215, 0.015, 0.034);
+    }
+    for (const x of [-3.4, -1.26, 2.52]) {
+      b.box(shadow, x, 0.441, s * 0.636, 0.77, 0.135, 0.163);
+      b.cylinder(steel, x, 0.62, s * 0.68, 0.092, 0.195, 8, 0.73);
+    }
+  }
+  for (let j = 0; j < 22; j++) b.box(0xe0a453, -4.5 + j * 0.29, 0.643, 0.366, 0.146, 0.012, 0.024);
+  b.rod(gunmetal, [-4.46, 0.66, 0.5], [-4.6, 1.12, 0.69], 0.012);
   for (const x of [-4.5, -2, 3.4]) b.box(steel, x, 0.45, 0.6, 0.33, 0.18, 0.25);
 }
 function submarine(b) {
@@ -152,7 +176,7 @@ function submarine(b) {
       [0.46, hull(curve, 0.58, 0.97), 0x728599],
       [0.53, hull(curve, 0.46, 0.95), steel],
     ],
-    0x76899a
+    0x3c484d
   );
   b.box(gunmetal, 0.96, 0.81, 0, 1.4, 0.62, 0.36);
   b.box(shadow, 0.98, 1.14, 0, 1.3, 0.07, 0.32);
@@ -191,7 +215,7 @@ function surfaceShip(b, type) {
       [0.48, ring(1.01), rim],
       [0.494, ring(0.92, 0.984), shadow],
     ],
-    0x768798
+    0x6a7479
   );
   b.box(steel, -0.21, 0.63, 0, 4.98, 0.29, beam * 1.56);
   b.box(shadow, -0.21, 0.795, 0, 5.02, 0.06, beam * 1.61);
@@ -233,6 +257,39 @@ function surfaceShip(b, type) {
     b.box(white, -3.77, 0.51, 0, 0.075, 0.02, 0.49);
     if (!light) turret(b, -2.69, 0.635, -1, 0.232);
   }
+  // Cantilevered catwalks, boat cradles, AA mounts and bridge wings.
+  for (const side of [-1, 1]) {
+    const z = side * beam;
+    b.rod(shadow, [-2.44, 0.82, z * 0.858], [2.17, 0.82, z * 0.858], 0.028, 5);
+    b.rod(steel, [-4.49, 0.635, z * 0.89], [2.68, 0.635, z * 0.89], 0.008, 4);
+    b.rod(steel, [2.68, 0.635, z * 0.89], [4.84, 0.635, z * 0.13], 0.008, 4);
+    for (let j = 0; j < 26; j++) {
+      const x = -4.47 + j * 0.282;
+      b.box(steel, x, 0.558, z * 0.89, 0.016, 0.18, 0.015);
+      b.box(dark, x, 0.34, z * (0.992 - Math.max(0, -x - 2.48, x - 1.66) * 0.058), 0.045, 0.045, 0.019);
+    }
+    b.box(gunmetal, 0.9, 1.262, z * 0.712, 1.27, 0.05, 0.24);
+    for (let i = 0; i < 3; i++) {
+      const x = -2.36 + i * 0.31;
+      b.cylinder(shadow, x, 0.935, z * 0.57, 0.112, 0.19, 9);
+      b.cylinder(rim, x, 1.041, z * 0.57, 0.114, 0.028, 9);
+    }
+    b.box(shadow, -0.5, 0.871, z * 0.721, 1.12, 0.079, 0.14);
+    b.rod(rim, [-0.86, 0.977, z * 0.725], [-0.2, 0.977, z * 0.725], 0.089, 8);
+    b.rod(steel, [-1, 0.86, z * 0.76], [-1, 1.16, z * 0.76], 0.028);
+    for (const x of heavy ? [0.01, 0.48, 1.44, 1.95] : [0.01, 1.95]) {
+      b.cylinder(shadow, x, 0.974, z * 0.74, 0.151, 0.17, 8);
+      b.cylinder(steel, x, 1.092, z * 0.74, 0.131, 0.092, 8);
+      b.rod(dark, [x, 1.125, z * 0.74], [x + 0.17, 1.237, z * 1.01], 0.017);
+    }
+    for (const x of [-1.09, 0.21, 1.93]) {
+      b.rod(dark, [x, 1.19, z * 0.44], [x, 2.24, z * 0.44], 0.011, 4);
+    }
+    b.rod(dark, [0.76, 2.75, 0], [-1.79, 2.24, side * 0.12], 0.009, 4);
+    b.rod(dark, [-1.79, 2.24, side * 0.12], [-4.77, 0.985, 0], 0.007, 4);
+    b.rod(dark, [0.76, 2.75, 0], [4.56, 1.056, 0], 0.007, 4);
+    b.rod(dark, [3.81, 0.52, z * 0.27], [4.63, 0.52, z * 0.15], 0.023);
+  }
   for (const x of [-4.77, 4.56]) b.cylinder(steel, x, 0.774, 0, 0.026, 0.59);
 }
 
@@ -242,7 +299,10 @@ export function buildShips() {
     if (id === 'carrier') carrier(parts);
     else if (id === 'submarine') submarine(parts);
     else surfaceShip(parts, id);
-    return parts.finish();
+    const geo = parts.finish();
+    // Lower the freeboard and masts on the full scale hulls.
+    geo.scale(1, id === 'carrier' ? 0.91 : 0.845, 1);
+    return geo;
   });
 }
 
@@ -253,5 +313,5 @@ export function fleetModel(geo, lights = false) {
     specular: lights ? 0x292322 : 0x384f59,
     shininess: 23,
   });
-  return new T.Mesh(geo, material);
+  return new T.Mesh(geo, coatShip(material, geo));
 }

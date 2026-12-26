@@ -7,7 +7,7 @@ export class FrameBudget {
   recovery = 0;
 
   ratio(width, height, dpr) {
-    const pixels = [1050000, 1950000, 3400000][this.quality];
+    const pixels = [820000, 1740000, 3150000][this.quality];
     return Math.min(dpr, [1.12, 1.52, 2][this.quality], Math.sqrt(pixels / (width * height)));
   }
   sample(delta) {

@@ -1,4 +1,7 @@
 import T from './three.js';
+import { windscreen } from './windscreen.js';
+import { foredeck } from './foredeck.js';
+import { weatherSteel } from './steel.js';
 import { Parts, canvasTexture, seedRandom } from './geometry.js';
 import { horizon } from './horizon.js';
 import { fleetModel } from './ships.js';
@@ -281,6 +284,7 @@ function cabin(scene) {
       }
     }
   }
+  metal.box(iron, 0, 11.21, -3.88, 0.21, 0.51, 0.48);
   metal.box(iron, 0, 11.74, 0, 9.4, 0.5, 9.4);
   for (let k = 0; k < 8; k++) metal.box(rubber, 0, 11.46, 1.1 * k - 3.7, 9.4, 0.096, 0.2);
   metal.box(iron, 0, 6.98, -4.36, 9.4, 3.29, 0.35);
@@ -367,7 +371,20 @@ function cabin(scene) {
       color.getZ(i) * interior + glint * 0.015
     );
   }
-  const body = new T.Mesh(panels, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
+  const body = new T.Mesh(
+    panels,
+    weatherSteel(
+      new T.MeshPhongMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+        shininess: 21,
+        specular: 0x202327,
+        emissive: 0x06090b,
+      }),
+      4.7,
+      0.75
+    )
+  );
   scene.add(body);
   scene.add(new T.Mesh(bulbs.finish(), new T.MeshBasicMaterial({ vertexColors: true })));
   return displays;
@@ -399,11 +416,11 @@ function runningLights() {
 // Each ship keeps a distinct station in the escort formation. The tactical
 // placement offsets its station and heading without turning the world into a grid.
 const stations = [
-  [0.302, 269, 90, -0.29],
-  [-0.368, 242, 72, 0.43],
-  [0.723, 328, 68, 0.34],
-  [-0.117, 178, 30, 0.62],
-  [0.019, 376, 56, -0.39],
+  [0.369, 322, 108, 0.49],
+  [-0.36, 235, 82, -0.76],
+  [0.673, 467, 76, 0.84],
+  [-0.086, 308, 27, 0.24],
+  [0.089, 496, 54, 0.31],
 ];
 export class Bridge {
   scene = new T.Scene();
@@ -411,21 +428,23 @@ export class Bridge {
   yaw = 0;
   pitch = 0;
   zoom = 1;
-  constructor(ships, noise) {
+  constructor(ships, noise, cracks) {
     const scene = this.scene;
     this.backdrop = horizon(noise);
     scene.add(this.backdrop);
     scene.fog = new T.FogExp2(0xffae87, 0.00138);
-    scene.add(new T.HemisphereLight(0x93b3d6, 0x332333, 0.5));
+    scene.add(new T.HemisphereLight(0xb7cbdd, 0x534843, 0.91));
     const sun = new T.DirectionalLight(0xffbb79, 2.75);
-    sun.position.set(-3, 1.6, -10);
+    sun.position.set(-1.64, 1.29, -10);
     scene.add(sun);
     this.sun = sun;
-    this.fogSunset = scene.fog.color.clone();
+    this.fogSunset = new T.Color(0xf1b685);
     this.fogNight = new T.Color(0x233649);
     this.evening = sun.color.clone();
     this.moon = new T.Color(0x90b7e5);
     this.displays = cabin(scene);
+    this.glass = windscreen(this.backdrop.material.uniforms, this.displays[2].screen.material.map, cracks);
+    scene.add(foredeck(), this.glass);
     const foam = new T.MeshBasicMaterial({
       map: wakeTexture(),
       transparent: true,
@@ -539,8 +558,9 @@ export class Bridge {
       .copy(this.fogSunset)
       .lerp(this.fogNight, night)
       .addScalar(0.18 * bolt);
-    this.scene.fog.density = 0.00138 + storm * 0.00096 - sky.dawn.value * 0.00113;
+    this.scene.fog.density = 0.0014 + storm * 0.00174 - sky.dawn.value * 0.00113;
     this.birds.visible = night < 0.44;
+    this.glass.update(this.damage || 0, this.dimming || 0);
     this.displays.forEach(({ screen, dim }, i) => {
       const failed = (i * 7 + 3) % 10 < Math.floor((this.damage || 0) * 0.51);
       screen.material.color.setScalar(failed ? 0.006 : (dim + (1 - dim) * v) * (1 - (this.dimming || 0) * 0.88));
@@ -548,9 +568,9 @@ export class Bridge {
     const wideField = T.MathUtils.clamp(0.484 / cam.aspect - 0.519, 0, 0.54);
     const field = 0.519 + (1 - v) * wideField;
     const offset = Math.atan((0.5 - this.horizonY) * field * 2);
-    cam.position.set(0, 9 + v * 0.42 + (field - 0.519) * 0.6, -v);
+    cam.position.set(0, 9.075 + v * 0.58 + (field - 0.519) * 0.6, -v * 0.68);
     cam.rotation.set(
-      -offset * (1 - v) + v * (-0.11 + this.pitch + Math.sin(t * 0.62) * 0.0027),
+      -offset * (1 - v) + v * (-0.101 + this.pitch + Math.sin(t * 0.62) * 0.0027),
       this.yaw * v,
       Math.sin(t * 0.466) * 0.0035 * v,
       'YXZ'
@@ -561,7 +581,8 @@ export class Bridge {
     cam.updateProjectionMatrix();
     this.backdrop.material.uniforms.time.value = t;
     this.fleet.forEach((mesh, i) => {
-      mesh.position.y = (0.114 + 0.42 * storm) * Math.sin(t * 0.91 + 2 * i) - 0.08;
+      mesh.position.y = (0.147 + 0.33 * storm) * Math.sin(t * 0.91 + 2 * i) - 0.37;
+      mesh.rotation.x = (0.018 + storm * 0.024) * Math.sin(t * 1.07 + 1.73 * i);
       mesh.rotation.z = (0.006 + 0.023 * storm) * Math.sin(t * 0.74 + 2 * i);
     });
     this.birds.position.x = 6 + Math.sin(t * 0.043) * 42;

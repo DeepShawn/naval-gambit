@@ -12,7 +12,7 @@ import { buildShips } from './ships.js';
 import { noiseMap } from './geometry.js';
 import { Bridge } from './bridge.js';
 import { Chart } from './chart.js';
-import { profile } from './profiles.js';
+import { profiles } from './profiles.js';
 import { bindInput, bindGyro } from './input.js';
 
 const el = (id) => document.getElementById(id);
@@ -41,7 +41,7 @@ const renderer = new T.WebGLRenderer({
 renderer.autoClear = false;
 const ships = buildShips(),
   noise = noiseMap();
-const bridge = new Bridge(ships, noise),
+const bridge = new Bridge(ships, noise, el('glass')),
   chart = new Chart(ships, noise, el('chart'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -53,17 +53,18 @@ let flying = null;
 const settings = preferences(reduced.matches);
 const audio = new Radio(settings),
   weather = new Weather(settings, audio);
+const miniatures = profiles(renderer, ships);
 const buttons = SHIPS.map(({ name, length }, i) => {
   const b = document.createElement('button');
   b.className = 'ship';
   b.dataset.index = i;
   b.innerHTML =
-    profile(i) +
     '<span class="ship-name">' +
     name +
-    '</span><span class="ship-length">' +
+    '<small></small></span><span class="ship-length">' +
     '<i></i>'.repeat(length) +
     '</span>';
+  b.prepend(miniatures[i]);
   b.onclick = (e) => {
     if (e.detail === 0 && !state.locked && !state.enemy) {
       state.selected = i;
@@ -95,6 +96,8 @@ function paint() {
   game.toggleAttribute('data-enemy', enemy);
   game.toggleAttribute('data-combat', locked);
   game.toggleAttribute('data-dragging', !!preview);
+  el('clearance').textContent = preview?.error || '斜纹区禁放，斜角也需空一格';
+  el('clearance').classList.toggle('unsafe', !!preview?.error);
   el('deployment').hidden = locked;
   el('battery').hidden = !locked;
   for (const id of ['home', 'away', 'table', 'bridge', 'restart', 'guide', 'settings', 'fit'])
@@ -106,7 +109,11 @@ function paint() {
   game.toggleAttribute('data-locked', locked);
   pressed('home', !enemy);
   pressed('away', enemy);
-  el('coords').textContent = enemy ? '未知' : preview?.error || extent(i, preview?.pose || fleet[i]);
+  el('coords').textContent = enemy
+    ? '未知'
+    : preview?.error === '超出海域'
+      ? '—'
+      : extent(i, preview?.pose || fleet[i]);
   el('coords').style.color = preview?.error ? '#ffb18e' : '';
   el('modeName').textContent = combat.duo ? combat.player() + '布阵' : '舰队部署';
   for (let k = 0; k < buttons.length; k++) {
@@ -114,6 +121,10 @@ function paint() {
       s = SHIPS[k];
     b.setAttribute('aria-pressed', String(!locked && !enemy && k === i));
     b.disabled = enemy || locked;
+    b.querySelector('small').textContent = extent(
+      k,
+      k === i && preview && !preview.error ? preview.pose : fleet[k]
+    ).replaceAll(' ', '');
     b.title = s.name + ' · ' + s.length + ' 格 · ' + extent(k, fleet[k]);
     b.setAttribute('aria-label', b.title);
   }
@@ -131,8 +142,8 @@ function paint() {
   bridge.update(fleet, state.home);
 }
 function move(i, pose) {
-  const message = conflict(state.fleet, i, pose);
-  if (message) notify(message === '舰间需空一格' ? '舰间需空一格，斜角也不能相邻' : message + '，已保留原位', true);
+  const message = conflict(state.fleet, i, pose, true);
+  if (message) notify(message + '，已保留原位', true);
   else state.fleet[i] = pose;
   paint();
 }
@@ -368,6 +379,8 @@ function resize() {
 function tune(w, h) {
   const ratio = budget.ratio(w, h, window.devicePixelRatio || 1);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  bridge.backdrop.detail(budget.quality);
+  flight.backdrop.detail(budget.quality);
   chart.water.material.uniforms.quality.value = budget.quality;
   for (const model of chart.fleet) model.children[0].visible = budget.quality > 0;
 }

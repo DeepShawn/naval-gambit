@@ -1,4 +1,5 @@
 import T from './three.js';
+import { weatherSteel } from './steel.js';
 import { Impact } from './impact.js';
 import { Parts, canvasTexture, seedRandom } from './geometry.js';
 import { horizon } from './horizon.js';
@@ -66,7 +67,11 @@ function gunBattery() {
     }
   }
   return [base, outer, center].map(
-    (p) => new T.Mesh(p.finish(), new T.MeshPhongMaterial({ vertexColors: true, shininess: 31 }))
+    (p) =>
+      new T.Mesh(
+        p.finish(),
+        weatherSteel(new T.MeshPhongMaterial({ vertexColors: true, shininess: 31 }), 2.3, 1.12)
+      )
   );
 }
 function shell() {
@@ -130,7 +135,7 @@ function shell() {
       map: metal,
       envMap: env,
       combine: T.MixOperation,
-      reflectivity: 0.36,
+      reflectivity: 0.24,
       side: T.DoubleSide,
       shininess: 61,
       specular: 0x92867a,
@@ -139,14 +144,31 @@ function shell() {
   const bands = new Parts();
   for (const y of [-0.625, -0.548]) bands.cylinder(0xc67b3b, 0, y, 0, 0.316, 0.05, 48);
   bands.cylinder(0xb79963, 0, -0.743, 0, 0.281, 0.022, 48);
-  object.add(new T.Mesh(bands.finish(), new T.MeshPhongMaterial({ vertexColors: true, shininess: 53 })));
-  const tracer = new T.Mesh(
-    new T.CircleGeometry(0.159, 32),
-    new T.MeshBasicMaterial({ color: 0xffec93, side: T.DoubleSide })
+  // Base fuse, annular seal and driving band grooves. It is a ballistic
+  // shell, so the light from the propellant stays at the barrel.
+  bands.cylinder(0x4c4437, 0, -0.756, 0, 0.181, 0.016, 48);
+  bands.cylinder(0x967c56, 0, -0.765, 0, 0.159, 0.019, 48);
+  bands.cylinder(0x51473d, 0, -0.776, 0, 0.041, 0.012, 24);
+  for (let j = 0; j < 8; j++) {
+    const a = (j * Math.PI) / 4;
+    bands.cylinder(0x31291f, 0.132 * Math.cos(a), -0.775, 0.132 * Math.sin(a), 0.014, 0.006, 10);
+  }
+  for (let j = 0; j < 72; j++) {
+    const a = (j * Math.PI) / 36;
+    bands.rod(
+      0x7d4525,
+      [0.314 * Math.cos(a), -0.648, 0.314 * Math.sin(a)],
+      [0.314 * Math.cos(a + 0.035), -0.527, 0.314 * Math.sin(a + 0.035)],
+      0.0043,
+      4
+    );
+  }
+  object.add(
+    new T.Mesh(
+      bands.finish(),
+      weatherSteel(new T.MeshPhongMaterial({ vertexColors: true, shininess: 53 }), 7, 0.75)
+    )
   );
-  tracer.rotation.x = Math.PI / 2;
-  tracer.position.y = -0.757;
-  object.add(tracer);
   return object;
 }
 
@@ -183,16 +205,16 @@ function plume() {
 // fleet in the water during the approach or an ordinary hit.
 export class ShellCamera {
   scene = new T.Scene();
-  camera = new T.PerspectiveCamera(55, 1, 0.06, 1200);
+  camera = new T.PerspectiveCamera(55, 1, 0.12, 7200);
   constructor(ships, noise) {
     const scene = this.scene;
     this.overlay = document.getElementById('flight');
     this.caption = document.getElementById('flightText');
-    this.backdrop = horizon(noise);
+    this.backdrop = horizon(noise, -range);
     scene.add(this.backdrop);
     scene.add(new T.HemisphereLight(0xe8f6ff, 0x445665, 1.6));
     const lamp = new T.DirectionalLight(0xffc690, 2.76);
-    lamp.position.set(6, 4, -6);
+    lamp.position.set(-1.64, 2.5, -9.87);
     scene.add(lamp);
     this.sun = lamp;
     this.flash = new T.PointLight(0xffbf58, 0, 31);
@@ -215,21 +237,7 @@ export class ShellCamera {
     scene.add(deck, outer, barrels, this.shell);
     this.wrecks = ships.map((geo) => {
       const ship = fleetModel(geo);
-      ship.material.color.setHex(0x71585a);
-      ship.material.onBeforeCompile = (shader) => {
-        shader.vertexShader =
-          'varying vec3 worldPoint;\n' +
-          shader.vertexShader.replace(
-            '#include <project_vertex>',
-            '#include <project_vertex>\n worldPoint=(modelMatrix*vec4(transformed,1.)).xyz;'
-          );
-        shader.fragmentShader =
-          'varying vec3 worldPoint;\n' +
-          shader.fragmentShader.replace(
-            '#include <clipping_planes_fragment>',
-            '#include <clipping_planes_fragment>\n if(worldPoint.y<.16*sin(worldPoint.x*2.+worldPoint.z))discard;'
-          );
-      };
+      ship.material.color.setHex(0xae9789);
       ship.scale.setScalar(2.38);
       scene.add(ship);
       return ship;
@@ -259,15 +267,6 @@ export class ShellCamera {
       f.material.color.setHex(i % 2 === 0 ? 0x6c6870 : 0xc3afa1);
       return f;
     });
-    this.tracer = sprite(flareMap, true);
-    const random = seedRandom(878);
-    this.fog = Array.from({ length: 17 }, (_, i) => {
-      const puff = sprite(fogMap);
-      puff.position.set((random() - 0.5) * 117, random() * 42, -89 - i * 9.83);
-      puff.scale.set(78 + random() * 72, 36 + random() * 32, 1);
-      puff.material.rotation = (random() - 0.5) * 0.37;
-      return puff;
-    });
     this.impact = new Impact(scene, range, noise);
   }
   render(renderer, time, shot, elapsed, { flash, shake, quality = 2, night = 0, storm = 0 }) {
@@ -291,7 +290,8 @@ export class ShellCamera {
     const ignition = elapsed < start ? 0 : Math.exp(-since / 120);
     this.gun.position.set(0, muzzle, 0).addScaledVector(tangent(0), -recoil * 1.2);
     this.muzzle.position.set(0, muzzle, -0.5);
-    this.muzzle.scale.setScalar(9 + 2 * ignition);
+    this.muzzle.scale.setScalar(7 + 1.8 * ignition);
+    this.muzzle.renderOrder = 4;
     this.muzzle.material.opacity = flash ? ignition : 0;
     this.blast.forEach((s, i) => {
       s.visible = !!flash && since > 0 && since < 290;
@@ -304,7 +304,8 @@ export class ShellCamera {
         -1.1 - 2.4 * slow - (i % 3) * 0.75
       );
       s.scale.setScalar(1.5 + slow * (5 + (i % 4)));
-      s.material.opacity = 0.86 * (1 - ease(since, 18, 248));
+      s.renderOrder = 3;
+      s.material.opacity = 0.8 * (1 - ease(since, 18, 248));
       s.material.rotation = phi;
     });
     this.smoke.forEach((s, i) => {
@@ -315,21 +316,20 @@ export class ShellCamera {
         6 + expansion * (0.35 + Math.sin(i) * 0.72),
         -expansion * (i + 2) * 0.108
       );
-      s.material.opacity = 0.59 * ease(since, 0, 140) * (1 - ease(since, 250, 552));
+      s.material.opacity = 0.47 * ease(since, 36, 174) * (1 - ease(since, 250, 552));
       s.scale.setScalar(0.76 + expansion * 1.43);
     });
     this.flash.intensity = flash ? ignition * 190 : 0;
-    this.shell.visible = this.tracer.visible = u > 0 && u < 1;
+    this.shell.visible = u > 0 && u < 1;
     this.shell.position.copy(pos);
     this.shell.quaternion.setFromUnitVectors(axis, dir);
-    this.tracer.position.copy(pos).addScaledVector(dir, -0.82);
-    this.tracer.scale.setScalar(1.045);
-    this.tracer.material.opacity = 0.74;
+    this.shell.rotateY(38 * u + slow * 1.64);
     c.position.copy(pos).addScaledVector(dir, -3.4 - 1.35 * follow - 2.15 * dive);
-    c.position.x = 5.52 * (1 - follow) + 1.63 * follow + 5 * dive;
+    c.position.x = 5.52 * (1 - follow) + (1.99 + 1.6 * Math.cos(u * 4.9)) * follow + 5 * dive;
     c.position.y += 1.72 + 2.53 * (1 - follow) + dive * 13 + after * 5;
     c.position.z += 4.8 * (1 - follow) + 13 * dive + after * 6;
     const aim = pos.clone().addScaledVector(dir, follow * 1.3 * (1 - dive));
+    aim.x -= 0.47 * Math.sin(u * Math.PI);
     aim.y += 0.08 * follow + 0.97 * dive + Math.min(3.8, after * 11) - 2.23 * (1 - follow);
     c.lookAt(aim);
     if (shake) {
@@ -342,13 +342,11 @@ export class ShellCamera {
     this.wrecks.forEach((ship, i) => {
       ship.visible = result?.sunk === i;
       if (!ship.visible) return;
-      ship.position.set(0, -after * 1.26, -range);
-      ship.rotation.set(0.23 + after * 0.635, 0.38, -0.22 * after);
-    });
-    this.fog.forEach((s, i) => {
-      s.visible = quality >= 2 || (quality === 1 && i % 3 !== 1) || (quality === 0 && i % 2 === 0);
-      s.material.color.setRGB(0.68 - night * 0.42, 0.745 - night * 0.391, 0.8 - night * 0.29);
-      s.material.opacity = (quality === 0 ? 0.7 : 0.51) * (1 - ease(u, 0.77, 1) * 0.76);
+      const heel = ease(after, 0, 0.98);
+      ship.position.set(0, -after * 1.9, -range);
+      ship.rotation.set(0.1 + heel * 0.54, 0.38, -0.194 * heel, 'YXZ');
+      ship.material.emissive.setRGB(0.008, 0.009, 0.011);
+      if (flash) ship.material.emissive.r += 0.14 * Math.exp(-after * 4.5);
     });
     this.impact.update(c, shot.result, after, quality, night, flash);
     const uniforms = this.backdrop.material.uniforms;

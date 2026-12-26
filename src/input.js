@@ -81,7 +81,7 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     const pose = { ...cell, vertical: state.fleet[g.i].vertical };
     if (pose.vertical) pose.y -= g.grab;
     else pose.x -= g.grab;
-    const error = conflict(state.fleet, g.i, pose);
+    const error = conflict(state.fleet, g.i, pose, true);
     if (state.preview?.pose.x === pose.x && state.preview?.pose.y === pose.y) return;
     state.preview = { pose, error };
     paint();

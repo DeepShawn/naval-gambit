@@ -93,3 +93,13 @@ test('random placement and repeated rotations keep 17 distinct squares', () => {
     assert.equal(new Set(f.flatMap((p, i) => cells(i, p).map(coordinate))).size, 17);
   }
 });
+
+test('placement feedback locates an actual pair of touching cells', () => {
+  const f = initialFleet();
+  const place = (x, y) => conflict(f, 0, { x, y, vertical: false }, true);
+  assert.equal(place(2, 2), 'G3 紧贴 H3，需空一格');
+  assert.equal(place(2, 0), 'G1 斜贴 H2，需空一格');
+  assert.equal(place(3, 1), '舰船重叠');
+  assert.equal(place(1, 0), '');
+  assert.equal(place(9, 9), '超出海域');
+});
