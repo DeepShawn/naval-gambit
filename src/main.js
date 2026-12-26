@@ -1,6 +1,9 @@
 import T from './three.js';
 import { ShellCamera } from './shell.js';
 import { Damage } from './damage.js';
+import { CameraFade } from './transition.js';
+import { FrameBudget } from './performance.mjs';
+import { preferences, bindSettings } from './settings.js';
 import { Weather } from './weather.js';
 import { Radio } from './audio.js';
 import { Combat } from './combat.js';
@@ -20,7 +23,10 @@ const state = {
   locked: false,
   enemy: false,
   view: 'table',
-  moving: false, busy:false, target:null, armed:false,
+  moving: false,
+  busy: false,
+  target: null,
+  armed: false,
 };
 const canvas = el('ocean'),
   game = el('game'),
@@ -39,10 +45,14 @@ const bridge = new Bridge(ships, noise),
   chart = new Chart(ships, noise, el('chart'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-const flight=new ShellCamera(ships,noise),damage=new Damage();
-let quality=2;
-const settings={sound:true,voice:true,flash:!reduced.matches,shake:!reduced.matches,fast:reduced.matches};
-const audio=new Radio(settings),weather=new Weather(settings,audio);
+const flight = new ShellCamera(ships, noise),
+  damage = new Damage();
+const budget = new FrameBudget(),
+  fade = new CameraFade();
+let flying = null;
+const settings = preferences(reduced.matches);
+const audio = new Radio(settings),
+  weather = new Weather(settings, audio);
 const buttons = SHIPS.map(({ name, length }, i) => {
   const b = document.createElement('button');
   b.className = 'ship';
@@ -77,25 +87,27 @@ function notify(message, error = false) {
 function pressed(id, v) {
   el(id).setAttribute('aria-pressed', String(v));
 }
-const deployHints=el('hints').innerHTML;
-const combatHints='<span><i></i>落空</span><b></b><span><i class="hitDot"></i>命中</span><b></b><span><i class="wreck"></i>沉没</span>';
+const deployHints = el('hints').innerHTML;
+const combatHints =
+  '<span><i></i>落空</span><b></b><span><i class="hitDot"></i>命中</span><b></b><span><i class="wreck"></i>沉没</span>';
 function paint() {
   const { fleet, selected: i, enemy, locked, preview } = state;
   game.toggleAttribute('data-enemy', enemy);
-  game.toggleAttribute('data-combat',locked);
-  el('deployment').hidden=locked;
-  el('battery').hidden=!locked;
-  for(const id of ['home','away','table','bridge','restart','guide','fit'])el(id).disabled=state.busy;
-  if(el('hints').dataset.mode!==String(locked)){
-    el('hints').innerHTML=locked?combatHints:deployHints;
-    el('hints').dataset.mode=String(locked);
+  game.toggleAttribute('data-combat', locked);
+  el('deployment').hidden = locked;
+  el('battery').hidden = !locked;
+  for (const id of ['home', 'away', 'table', 'bridge', 'restart', 'guide', 'settings', 'fit'])
+    el(id).disabled = state.busy;
+  if (el('hints').dataset.mode !== String(locked)) {
+    el('hints').innerHTML = locked ? combatHints : deployHints;
+    el('hints').dataset.mode = String(locked);
   }
   game.toggleAttribute('data-locked', locked);
   pressed('home', !enemy);
   pressed('away', enemy);
   el('coords').textContent = enemy ? '未知' : preview?.error || extent(i, preview?.pose || fleet[i]);
   el('coords').style.color = preview?.error ? '#ffb18e' : '';
-  el('modeName').textContent = locked ? '部署完成' : '舰队部署';
+  el('modeName').textContent = combat.duo ? combat.player() + '布阵' : '舰队部署';
   for (let k = 0; k < buttons.length; k++) {
     const b = buttons[k],
       s = SHIPS[k];
@@ -104,14 +116,18 @@ function paint() {
     b.title = s.name + ' · ' + s.length + ' 格 · ' + extent(k, fleet[k]);
     b.setAttribute('aria-label', b.title);
   }
-  el('confirm').querySelector('span').textContent = enemy ? '返回我方海域' : locked ? '调整布阵' : '确认部署';
+  el('confirm').querySelector('span').textContent = enemy
+    ? '返回我方海域'
+    : combat.duo
+      ? combat.player() + '就绪'
+      : '确认部署';
   el('hints').style.visibility = enemy && !locked ? 'hidden' : '';
   el('station').querySelector('span').textContent = locked ? '部署完成 · 5 艘就位' : '拖动环顾舰桥';
   el('back').querySelector('span').textContent = locked ? '调整布阵' : '继续布阵';
-  if(locked)combat.render();
+  if (locked) combat.render();
   chart.update(state);
   damage.update(state.home);
-  bridge.update(fleet,state.home);
+  bridge.update(fleet, state.home);
 }
 function move(i, pose) {
   const message = conflict(state.fleet, i, pose);
@@ -135,14 +151,34 @@ const cancelGesture = bindInput({
   notify,
   rotate,
   move,
-  lock:cell=>combat.lock(cell),fitButton: el('fit'),
+  lock: (cell) => combat.lock(cell),
+  fitButton: el('fit'),
 });
 
-const combat=new Combat(state,{paint,settings,damage,weather,audio,notify,resetZoom,cancel:cancelGesture,restart,setView});
-function restart(){
-  cancelGesture();combat.reset();weather.clear();audio.stopSpeech();audio.ambience(0,false);
-  state.fleet=initialFleet();state.selected=0;
-  setSea(false);setView('table');
+const combat = new Combat(state, {
+  paint,
+  settings,
+  damage,
+  weather,
+  audio,
+  notify,
+  resetZoom,
+  cancel: cancelGesture,
+  restart,
+  setView,
+});
+function restart() {
+  cancelGesture();
+  fade.clear();
+  flying = null;
+  combat.reset();
+  weather.clear();
+  audio.stopSpeech();
+  audio.ambience(0, false);
+  state.fleet = initialFleet();
+  state.selected = 0;
+  setSea(false);
+  setView('table');
 }
 let viewAmount = 0,
   transition;
@@ -157,7 +193,8 @@ function setView(view) {
   } else if (!transition) bridge.reset();
   pressed('table', table);
   pressed('bridge', !table);
-  state.armed=false;state.view = view;
+  state.armed = !!(table && settings.fast && state.target);
+  state.view = view;
   state.moving = true;
   transition = {
     start: performance.now(),
@@ -177,7 +214,8 @@ function advanceView(now) {
   viewAmount = from + (to - from) * f * f * (3 - 2 * f);
   if (f >= 1) {
     transition = null;
-    state.moving = false; if(state.locked)combat.render();
+    state.moving = false;
+    if (state.locked) combat.render();
     desk.classList.toggle('leaving', to === 1);
     desk.classList.toggle('entering', to === 0);
     el('look').hidden = to === 0;
@@ -186,7 +224,9 @@ function advanceView(now) {
 }
 function setSea(enemy) {
   cancelGesture();
-  state.target=null; state.armed=false; state.enemy = enemy;
+  state.target = null;
+  state.armed = false;
+  state.enemy = enemy;
   resetZoom();
   paint();
 }
@@ -197,7 +237,7 @@ function resetZoom() {
 el('table').onclick = () => setView('table');
 el('bridge').onclick = () => setView('bridge');
 el('back').onclick = () => {
-  if(!state.locked)setSea(false);
+  if (!state.locked) setSea(false);
   setView('table');
 };
 el('home').onclick = () => setSea(false);
@@ -240,11 +280,12 @@ function dialog(reset) {
   el('ok').textContent = reset ? '重新开始' : '知道了';
   el('ok').onclick = () => {
     popup.close();
-    if(reset)restart();
+    if (reset) restart();
   };
   popup.showModal();
 }
 el('guide').onclick = () => dialog(false);
+bindSettings(settings, combat, el('guide').onclick);
 el('restart').onclick = () => dialog(true);
 el('dismiss').onclick = el('cancel').onclick = () => popup.close();
 
@@ -316,12 +357,18 @@ function resize() {
     'panel-w': dh * (shallow ? 0.765 : 0.571),
   };
   for (const [name, value] of Object.entries(vars)) game.style.setProperty('--' + name, value + 'px');
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3400000 / (w * h))));
+  tune(w, h);
   renderer.setSize(w, h, false);
-  weather.area=top/h;
+  weather.area = top / h;
   bridge.resize(w, h, top / h - (compact ? 0.079 : 0.095));
   chart.resize(w, h);
   chart.project(viewAmount);
+}
+function tune(w, h) {
+  const ratio = budget.ratio(w, h, window.devicePixelRatio || 1);
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  chart.water.material.uniforms.quality.value = budget.quality;
+  for (const model of chart.fleet) model.children[0].visible = budget.quality > 0;
 }
 let resizeQueued = false;
 function queueResize() {
@@ -331,6 +378,21 @@ window.addEventListener('resize', queueResize);
 window.visualViewport?.addEventListener('resize', queueResize);
 let last = performance.now(),
   time = 0;
+function drawBridge(now, quality) {
+  damage.render(now, viewAmount, settings, bridge, chart, quality, time);
+  bridge.render(renderer, time, viewAmount);
+  if (viewAmount < 1) chart.render(renderer, time, viewAmount);
+  else compass();
+}
+function track(shot, elapsed, quality) {
+  flight.render(renderer, time, shot, elapsed, {
+    shake: settings.shake,
+    quality,
+    flash: shot.flash,
+    night: weather.night,
+    storm: weather.storm,
+  });
+}
 function animate(now) {
   // Resizing the drawing buffer clears it. Perform that resize within the draw
   // frame so WebKit never presents an empty canvas after rotating the device.
@@ -338,21 +400,29 @@ function animate(now) {
     resizeQueued = false;
     resize();
   }
+  // Adjusting the drawing buffer must not cancel a drag or change map zoom.
+  if (!document.hidden && budget.sample(now - last)) tune(game.clientWidth, game.clientHeight);
+  const quality = budget.quality;
   if (!reduced.matches) time += Math.max(0, Math.min((now - last) * 0.001, 0.1));
   last = now;
   combat.tick(now);
   advanceView(now);
-  weather.update(now,combat,viewAmount,quality);
-  weather.uniforms(bridge.backdrop,quality);
+  weather.update(now, combat, viewAmount, quality);
+  weather.uniforms(bridge.backdrop, quality);
   renderer.clear();
-  if(combat.shot?.fly){
-    flight.render(renderer,time,combat.shot,now-combat.shot.start,{...settings,quality,flash:combat.shot.flash,night:weather.night,storm:weather.storm});
-  }else{
-    damage.render(now,viewAmount,settings,bridge,chart,quality,time);
-    bridge.render(renderer, time, viewAmount);
-    if (viewAmount < 1) chart.render(renderer, time, viewAmount);
-    else compass();
+  const shot = combat.shot?.fly ? combat.shot : null;
+  if (combat.handing || flying?.skipped) {
+    if (flying) fade.clear();
+  } else if (shot !== flying && !reduced.matches && quality > 0) {
+    if (shot) drawBridge(now, quality);
+    else track(flying, flying.duration, quality);
+    fade.snapshot(renderer, now);
+    renderer.clear();
   }
+  flying = shot;
+  if (shot) track(shot, Math.max(0, now - shot.start), quality);
+  else drawBridge(now, quality);
+  fade.draw(renderer, now);
   requestAnimationFrame(animate);
 }
 paint();

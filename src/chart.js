@@ -254,14 +254,15 @@ export class Chart {
       )
     );
     this.labels = flat(12, 12, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }), 0.009);
-    this.marks=new T.DataTexture(new Uint8Array(400),10,10);
+    this.marks = new T.DataTexture(new Uint8Array(400), 10, 10);
     this.water = flat(
       10,
       10,
       new T.ShaderMaterial({
         uniforms: {
-          chartData:{value:this.marks},quality:{value:2},
-          target:{value:new T.Vector2(-1,-1)},
+          chartData: { value: this.marks },
+          quality: { value: 2 },
+          target: { value: new T.Vector2(-1, -1) },
           clock: { value: 0 },
           noiseTex: { value: noise },
           obscured: { value: 0 },
@@ -271,10 +272,21 @@ export class Chart {
       }),
       0
     );
-    this.fire=flat(10,10,new T.ShaderMaterial({uniforms:this.water.material.uniforms,
-      vertexShader:plan,fragmentShader:fires,depthTest:false,depthWrite:false,transparent:true}),.18);
-    this.fire.renderOrder=6;
-    this.scene.add(this.labels,this.water,this.fire);
+    this.fire = flat(
+      10,
+      10,
+      new T.ShaderMaterial({
+        uniforms: this.water.material.uniforms,
+        vertexShader: plan,
+        fragmentShader: fires,
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+      }),
+      0.18
+    );
+    this.fire.renderOrder = 6;
+    this.scene.add(this.labels, this.water, this.fire);
     const shadow = new T.MeshBasicMaterial({ map: contactTexture(), transparent: true, depthWrite: false });
     this.fleet = ships.map((geometry, i) => {
       const root = new T.Group(),
@@ -309,22 +321,23 @@ export class Chart {
     const invalid = !!preview?.error;
     this.water.material.uniforms.obscured.value = Number(enemy);
     this.selection.visible = !locked && !enemy;
-    const intel=enemy?state.away:state.home;
-    const texels=this.marks.image.data;
+    const intel = enemy ? state.away : state.home;
+    const texels = this.marks.image.data;
     texels.fill(0);
-    if(intel) intel.marks.forEach((m,k)=>{
-      if(m===MISS)texels[4*k]=255;
-      if(m===HIT)texels[4*k+1]=255;
-      if(m===SUNK)texels[4*k+2]=255;
-    });
-    this.fire.visible=!!intel?.hits;
-    this.marks.needsUpdate=true;
-    const c=enemy && state.target;
-    this.water.material.uniforms.target.value.set(c?c.x:-1,c?c.y:-1);
+    if (intel)
+      intel.marks.forEach((m, k) => {
+        if (m === MISS) texels[4 * k] = 255;
+        if (m === HIT) texels[4 * k + 1] = 255;
+        if (m === SUNK) texels[4 * k + 2] = 255;
+      });
+    this.fire.visible = !!intel?.hits;
+    this.marks.needsUpdate = true;
+    const c = enemy && state.target;
+    this.water.material.uniforms.target.value.set(c ? c.x : -1, c ? c.y : -1);
     this.fleet.forEach((group, i) => {
-      const sunk=!!intel?.wrecks[i];
+      const sunk = !!intel?.wrecks[i];
       group.visible = !enemy || sunk;
-      if(!group.visible)return;
+      if (!group.visible) return;
       const chosen = selected === i,
         dragging = chosen && preview;
       const p = enemy ? intel.wrecks[i] : dragging ? preview.pose : fleet[i];
@@ -336,10 +349,10 @@ export class Chart {
       group.position.set(x, 0.02, z);
       group.rotation.y = p.vertical ? Math.PI * 0.5 : 0;
       const ship = group.children[1];
-      ship.position.y = sunk ? -.071 : dragging ? 0.28 : 0;
-      ship.rotation.x=sunk?.47:0;
-      ship.rotation.z=sunk?-.055:0;
-      ship.material.color.setHex(sunk?0x6d4c47:0xffffff);
+      ship.position.y = sunk ? -0.071 : dragging ? 0.28 : 0;
+      ship.rotation.x = sunk ? 0.47 : 0;
+      ship.rotation.z = sunk ? -0.055 : 0;
+      ship.material.color.setHex(sunk ? 0x6d4c47 : 0xffffff);
       ship.material.emissive.setHex(!chosen || locked ? 0 : invalid ? 0x872323 : 0x064558);
       if (chosen) {
         this.selection.position.set(x, 0.009, z);
@@ -413,7 +426,8 @@ export class Chart {
           height * transition * 0.93)) /
         height -
       1;
-    m[8]+=(this.shake||0)*.015;m[9]+=(this.shake||0)*.009;
+    m[8] += (this.shake || 0) * 0.015;
+    m[9] += (this.shake || 0) * 0.009;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
   }

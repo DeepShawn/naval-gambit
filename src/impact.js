@@ -1,9 +1,9 @@
 import T from './three.js';
-import {seedRandom} from './geometry.js';
+import { seedRandom } from './geometry.js';
 
 // Each quad is stretched along its instantaneous velocity, including the
 // change of direction as the falling spray returns to the surface.
-const sprayVertex=`
+const sprayVertex = `
   attribute vec4 launch;
   attribute vec4 scatter;
   uniform float age, incendiary, thinning, night;
@@ -44,7 +44,7 @@ const sprayVertex=`
     alpha=(1.-smoothstep(.48,.99,t))*(.42+seed*.5)*mix(1.,.38,incendiary*(1.-ember));
   }
 `;
-const sprayFragment=`
+const sprayFragment = `
   varying float alpha,seed,kind;
   varying vec3 tone;
   varying vec2 coord;
@@ -54,47 +54,60 @@ const sprayFragment=`
     gl_FragColor=vec4(tone*(.85+.34*fleck),alpha*shape*(.79+.33*fleck));
   }
 `;
-function spray(uniforms){
-  const random=seedRandom(6276);
-  const buffer=new T.InstancedBufferGeometry();
-  const quad=new T.PlaneGeometry(2,2);
+function spray(uniforms) {
+  const random = seedRandom(6276);
+  const buffer = new T.InstancedBufferGeometry();
+  const quad = new T.PlaneGeometry(2, 2);
   buffer.setIndex(quad.index);
-  buffer.setAttribute('position',quad.attributes.position);
-  buffer.setAttribute('uv',quad.attributes.uv);
-  const launch=[],scatter=[];
+  buffer.setAttribute('position', quad.attributes.position);
+  buffer.setAttribute('uv', quad.attributes.uv);
+  const launch = [],
+    scatter = [];
   // The fastest central jets and the lower, wider crown break up differently.
-  const streams=Array.from({length:27},(_,i)=>{
-    const a=2*Math.PI*(i+random()*.8)/27;
-    const r=i%3===0?1+random()*5:6+random()*14;
-    return {a,r,s:36-r*.91+random()*8};
+  const streams = Array.from({ length: 27 }, (_, i) => {
+    const a = (2 * Math.PI * (i + random() * 0.8)) / 27;
+    const r = i % 3 === 0 ? 1 + random() * 5 : 6 + random() * 14;
+    return { a, r, s: 36 - r * 0.91 + random() * 8 };
   });
-  for(let i=0;i<7400;i++){
-    const {a,r,s}=streams[i%streams.length];
-    const kind=random(), angle=a+(random()-.5)*(.165+kind**2*1.15);
-    const v=(.48+.58*random())*r;
-    const scatterY=kind>.77?random()*1.54:random()*.38+.63;
-    const latency=random()**2*.193;
-    launch.push(Math.cos(angle)*v,s*scatterY*(1-latency*2.72),Math.sin(angle)*v,latency);
-    scatter.push(random(),kind,Math.cos(a)*random(),Math.sin(a)*random());
+  for (let i = 0; i < 7400; i++) {
+    const { a, r, s } = streams[i % streams.length];
+    const kind = random(),
+      angle = a + (random() - 0.5) * (0.165 + kind ** 2 * 1.15);
+    const v = (0.48 + 0.58 * random()) * r;
+    const scatterY = kind > 0.77 ? random() * 1.54 : random() * 0.38 + 0.63;
+    const latency = random() ** 2 * 0.193;
+    launch.push(Math.cos(angle) * v, s * scatterY * (1 - latency * 2.72), Math.sin(angle) * v, latency);
+    scatter.push(random(), kind, Math.cos(a) * random(), Math.sin(a) * random());
   }
-  buffer.setAttribute('launch',new T.InstancedBufferAttribute(new Float32Array(launch),4));
-  buffer.setAttribute('scatter',new T.InstancedBufferAttribute(new Float32Array(scatter),4));
-  const mesh=new T.Mesh(buffer,new T.ShaderMaterial({uniforms,vertexShader:sprayVertex,fragmentShader:sprayFragment,
-    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
-  mesh.frustumCulled=false;mesh.renderOrder=7;
+  buffer.setAttribute('launch', new T.InstancedBufferAttribute(new Float32Array(launch), 4));
+  buffer.setAttribute('scatter', new T.InstancedBufferAttribute(new Float32Array(scatter), 4));
+  const mesh = new T.Mesh(
+    buffer,
+    new T.ShaderMaterial({
+      uniforms,
+      vertexShader: sprayVertex,
+      fragmentShader: sprayFragment,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      forceSinglePass: true,
+    })
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
   return mesh;
 }
 
-const planeVertex=`
+const planeVertex = `
  varying vec2 coord;
  void main(){
    coord=position.xy;
    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }
 `;
-const foamShader=`
+const foamShader = `
  uniform sampler2D field;
- uniform float age,incendiary,night;
+ uniform float age,incendiary,night,exposure;
  varying vec2 coord;
  float n(vec2 p){return texture2D(field,p/256.).r;}
  void main(){
@@ -111,7 +124,7 @@ const foamShader=`
    vec3 col=vec3(.75,.89,.95)*(1.-.45*night)+world*.24;
    float shade=exp(-r*r*.023);
    float heat=incendiary*exp(-length(coord*vec2(1.,.72))*.127)*(1.3+world)*exp(-1.8*t);
-   vec3 light=vec3(1.56,.43,.04)*heat;
+   vec3 light=vec3(1.56,.43,.04)*heat*exposure;
    col=mix(vec3(.02,.075,.113)+light*1.8,col+light,alpha);
    gl_FragColor=vec4(col,clamp(alpha+.64*shade+heat,0.,.99));
  }
@@ -119,17 +132,17 @@ const foamShader=`
 
 // Bounded ray integration of rising, turbulent fuel and smoke. The volume is
 // only present after a confirmed hit, so it contains no hidden ship geometry.
-const fireVertex=`
+const fireVertex = `
  varying vec3 localPos;
  void main(){
    localPos=position+vec3(0.,7.,0.);
    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }
 `;
-const fireShader=`
+const fireShader = `
  uniform highp sampler3D density;
  uniform vec3 eye;
- uniform float age, thinning;
+ uniform float age, thinning, exposure;
  varying vec3 localPos;
  float fbm(vec3 p){
    return texture(density,p).r*.55+texture(density,p*2.03).r*.271+
@@ -167,7 +180,7 @@ const fireShader=`
         vec3 soot=mix(vec3(.062,.052,.05),vec3(.51,.496,.465),light);
         vec3 flame=mix(vec3(.66,.074,.008),vec3(1.54,.37,.026),smoothstep(.16,.61,temperature));
         flame=mix(flame,vec3(1.65,1.33,.76),smoothstep(.56,1.06,temperature));
-        vec3 col=mix(soot,flame,emission);
+        vec3 col=mix(soot,flame*exposure,emission);
         acc+=vec4(col*a,a)*(1.-acc.a);
       }
       k+=dt;
@@ -177,39 +190,57 @@ const fireShader=`
 `;
 
 export class Impact {
-  constructor(scene,range,field){
-    const rand=seedRandom(8290),n=64;
-    const data=Uint8Array.from({length:n**3},()=>Math.floor(rand()*256));
-    const density=new T.Data3DTexture(data,n,n,n);
-    density.format=T.RedFormat;
-    density.wrapS=density.wrapT=density.wrapR=T.RepeatWrapping;
-    density.magFilter=density.minFilter=T.LinearFilter;
-    density.needsUpdate=true;
-    this.uniforms={field:{value:field},density:{value:density},eye:{value:new T.Vector3()},
-      age:{value:0},night:{value:0},incendiary:{value:0},thinning:{value:1}};
-    this.group=new T.Group();
-    this.group.position.z=-range;
+  constructor(scene, range, field) {
+    const rand = seedRandom(8290),
+      n = 64;
+    const data = Uint8Array.from({ length: n ** 3 }, () => Math.floor(rand() * 256));
+    const density = new T.Data3DTexture(data, n, n, n);
+    density.format = T.RedFormat;
+    density.wrapS = density.wrapT = density.wrapR = T.RepeatWrapping;
+    density.magFilter = density.minFilter = T.LinearFilter;
+    density.needsUpdate = true;
+    this.uniforms = {
+      field: { value: field },
+      density: { value: density },
+      eye: { value: new T.Vector3() },
+      age: { value: 0 },
+      night: { value: 0 },
+      incendiary: { value: 0 },
+      thinning: { value: 1 },
+      exposure: { value: 1 },
+    };
+    this.group = new T.Group();
+    this.group.position.z = -range;
     scene.add(this.group);
-    const material=(vertexShader,fragmentShader)=>new T.ShaderMaterial({
-      uniforms:this.uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false});
-    this.fire=new T.Mesh(new T.BoxGeometry(20,14,20),material(fireVertex,fireShader));
-    this.fire.position.y=7;this.fire.renderOrder=5;
-    this.surface=new T.Mesh(new T.PlaneGeometry(40,40),material(planeVertex,foamShader));
-    this.surface.rotation.x=-Math.PI/2;this.surface.renderOrder=3;
-    this.drops=spray(this.uniforms);
-    this.group.add(this.fire,this.surface,this.drops);
-    this.group.visible=false;
+    const material = (vertexShader, fragmentShader) =>
+      new T.ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader,
+        fragmentShader,
+        transparent: true,
+        depthWrite: false,
+      });
+    this.fire = new T.Mesh(new T.BoxGeometry(20, 14, 20), material(fireVertex, fireShader));
+    this.fire.position.y = 7;
+    this.fire.renderOrder = 5;
+    this.surface = new T.Mesh(new T.PlaneGeometry(40, 40), material(planeVertex, foamShader));
+    this.surface.rotation.x = -Math.PI / 2;
+    this.surface.renderOrder = 3;
+    this.drops = spray(this.uniforms);
+    this.group.add(this.fire, this.surface, this.drops);
+    this.group.visible = false;
   }
-  update(camera,result,age,quality,night){
-    this.group.visible=!!result;
-    if(!result)return;
-    this.fire.visible=result.hit;
-    const u=this.uniforms;
+  update(camera, result, age, quality, night, flash) {
+    this.group.visible = !!result;
+    if (!result) return;
+    this.fire.visible = result.hit;
+    const u = this.uniforms;
     u.eye.value.copy(camera.position).sub(this.group.position);
-    u.night.value=night;
-    u.incendiary.value=Number(result.hit);
-    u.age.value=age;
-    u.thinning.value=[1.84,1.26,1][quality];
-    this.drops.geometry.instanceCount=[1900,4250,7400][quality];
+    u.night.value = night;
+    u.exposure.value = flash ? 1 : 0.44;
+    u.incendiary.value = Number(result.hit);
+    u.age.value = age;
+    u.thinning.value = [1.84, 1.26, 1][quality];
+    this.drops.geometry.instanceCount = [1900, 4250, 7400][quality];
   }
 }

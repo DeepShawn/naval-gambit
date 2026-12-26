@@ -2,7 +2,9 @@ import T from './three.js';
 import { Parts, canvasTexture, seedRandom } from './geometry.js';
 import { horizon } from './horizon.js';
 import { fleetModel } from './ships.js';
-import { SHIPS } from './rules.mjs';
+import { SHIPS, cells } from './rules.mjs';
+import { HIT, key } from './battle.mjs';
+import { deckFire } from './deck-fire.js';
 
 const tau = Math.PI * 2;
 function instruments(variant) {
@@ -418,11 +420,11 @@ export class Bridge {
     const sun = new T.DirectionalLight(0xffbb79, 2.75);
     sun.position.set(-3, 1.6, -10);
     scene.add(sun);
-    this.sun=sun;
-    this.fogSunset=scene.fog.color.clone();
-    this.fogNight=new T.Color(0x233649);
-    this.evening=sun.color.clone();
-    this.moon=new T.Color(0x90b7e5);
+    this.sun = sun;
+    this.fogSunset = scene.fog.color.clone();
+    this.fogNight = new T.Color(0x233649);
+    this.evening = sun.color.clone();
+    this.moon = new T.Color(0x90b7e5);
     this.displays = cabin(scene);
     const foam = new T.MeshBasicMaterial({
       map: wakeTexture(),
@@ -443,6 +445,12 @@ export class Bridge {
       wash.rotation.x = -Math.PI / 2;
       wash.position.set(-1.43, 0.014, 0);
       group.add(ship, wash);
+      group.userData.fires = Array.from({ length: SHIPS[i].length }, (_, j) => {
+        const flame = deckFire(this.backdrop.material.uniforms, i * 5 + j + 1);
+        flame.position.set(((j + 0.5) / SHIPS[i].length - 0.5) * 9.35, i === 3 ? 0.34 : 0.67, 0.71);
+        group.add(flame);
+        return flame;
+      });
       for (const x of [-3.6, -2.84, 0.9, 1.32, 3.71]) {
         const lamp = new T.Sprite(light);
         lamp.position.set(
@@ -472,11 +480,23 @@ export class Bridge {
     }
     scene.add(this.birds);
   }
-  update(fleet,home) {
+  update(fleet, home) {
     this.fleet.forEach((m, i) => {
       const [bearing, distance, , angle] = stations[i],
         p = fleet[i];
-      m.visible=!home?.wrecks[i];
+      m.visible = !home?.wrecks[i];
+      const squares = cells(i, p);
+      let fireCount = 0,
+        center = 0;
+      m.userData.fires.forEach((fire, j) => {
+        const cell = squares[p.vertical ? squares.length - 1 - j : j];
+        fire.visible = m.visible && home?.marks[key(cell)] === HIT;
+        if (fire.visible) {
+          fireCount++;
+          center += fire.position.x;
+        }
+      });
+      this.backdrop.material.uniforms.hotDeck.value[i].set(center / (10 * Math.max(1, fireCount)), fireCount);
       const len = SHIPS[i].length;
       const dx = p.x + (p.vertical ? 0.5 : len * 0.5) - 5,
         dz = p.y + (p.vertical ? len * 0.5 : 0.5) - 5;
@@ -484,8 +504,9 @@ export class Bridge {
       m.position.set((bearing + dx * 0.012) * range, 0, -range);
       m.rotation.y = angle + (p.vertical ? 0.32 : 0);
       const reflection = this.backdrop.material.uniforms.escorts.value[i];
-      if(m.visible)reflection.set(m.position.x, range, stations[i][2] * Math.cos(m.rotation.y), Math.tan(m.rotation.y));
-      else reflection.set(4000,800,1,0);
+      if (m.visible)
+        reflection.set(m.position.x, range, stations[i][2] * Math.cos(m.rotation.y), Math.tan(m.rotation.y));
+      else reflection.set(4000, 800, 1, 0);
     });
   }
   reset() {
@@ -508,16 +529,21 @@ export class Bridge {
   }
   render(renderer, t, v) {
     const cam = this.camera;
-    const sky=this.backdrop.material.uniforms;
-    const night=sky.night.value,bolt=sky.lightning.value,storm=sky.storm.value;
-    this.sun.color.copy(this.evening).lerp(this.moon,night);
-    this.sun.intensity=2.75-1.84*night+bolt*4.3;
-    this.scene.fog.color.copy(this.fogSunset).lerp(this.fogNight,night).addScalar(.18*bolt);
-    this.scene.fog.density=.00138+storm*.00096-sky.dawn.value*.00113;
-    this.birds.visible=night<.44;
-    this.displays.forEach(({screen,dim},i)=>{
-      const failed=(i*7+3)%10<Math.floor((this.damage||0)*.51);
-      screen.material.color.setScalar(failed?.006:(dim+(1-dim)*v)*(1-(this.dimming||0)*.88));
+    const sky = this.backdrop.material.uniforms;
+    const night = sky.night.value,
+      bolt = sky.lightning.value,
+      storm = sky.storm.value;
+    this.sun.color.copy(this.evening).lerp(this.moon, night);
+    this.sun.intensity = 2.75 - 1.84 * night + bolt * 4.3;
+    this.scene.fog.color
+      .copy(this.fogSunset)
+      .lerp(this.fogNight, night)
+      .addScalar(0.18 * bolt);
+    this.scene.fog.density = 0.00138 + storm * 0.00096 - sky.dawn.value * 0.00113;
+    this.birds.visible = night < 0.44;
+    this.displays.forEach(({ screen, dim }, i) => {
+      const failed = (i * 7 + 3) % 10 < Math.floor((this.damage || 0) * 0.51);
+      screen.material.color.setScalar(failed ? 0.006 : (dim + (1 - dim) * v) * (1 - (this.dimming || 0) * 0.88));
     });
     const wideField = T.MathUtils.clamp(0.484 / cam.aspect - 0.519, 0, 0.54);
     const field = 0.519 + (1 - v) * wideField;
@@ -529,13 +555,14 @@ export class Bridge {
       Math.sin(t * 0.466) * 0.0035 * v,
       'YXZ'
     );
-    cam.rotateZ((this.shake||0)*.028);cam.rotateX((this.shake||0)*.021);
+    cam.rotateZ((this.shake || 0) * 0.028);
+    cam.rotateX((this.shake || 0) * 0.021);
     cam.fov = (2 * Math.atan(field / (1 - v + this.zoom * v)) * 180) / Math.PI;
     cam.updateProjectionMatrix();
     this.backdrop.material.uniforms.time.value = t;
     this.fleet.forEach((mesh, i) => {
-      mesh.position.y = (0.114+.42*storm) * Math.sin(t * 0.91 + 2 * i) - 0.08;
-      mesh.rotation.z = (0.006+.023*storm) * Math.sin(t * 0.74 + 2 * i);
+      mesh.position.y = (0.114 + 0.42 * storm) * Math.sin(t * 0.91 + 2 * i) - 0.08;
+      mesh.rotation.z = (0.006 + 0.023 * storm) * Math.sin(t * 0.74 + 2 * i);
     });
     this.birds.position.x = 6 + Math.sin(t * 0.043) * 42;
     for (const [i, bird] of this.birds.children.entries()) {

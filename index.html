@@ -13,6 +13,7 @@
 <body>
   <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
+      <symbol id="gear" viewBox="0 0 24 24"><path d="m9.8 2-.6 2.4-1.9 1.1-2.4-.6-2.2 3.8 1.7 1.8v2.8l-1.7 1.9L5 19l2.4-.6 1.8 1 .6 2.6h4.4l.6-2.6 1.8-1 2.5.6 2.2-3.8-1.8-1.9v-2.8l1.8-1.8-2.2-3.8-2.5.6-1.8-1.1-.6-2.4Z"/><circle cx="12" cy="12" r="3.6"/></symbol>
       <symbol id="radio" viewBox="0 0 24 24"><path d="M8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol>
       <symbol id="grid" viewBox="0 0 24 24">
         <rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
@@ -62,6 +63,7 @@
         <button id="bridge" aria-pressed="false"><svg><use href="#binoculars"/></svg>舰桥</button>
       </nav>
       <div class="utilities">
+        <button id="settings" title="对战模式与设置" aria-label="对战模式与设置"><svg><use href="#gear"/></svg><span id="modeLabel">简单 AI</span></button>
         <button id="restart" title="重新开始" aria-label="重新开始"><svg><use href="#undo"/></svg><span>重新开始</span></button>
         <button id="guide" title="操作指南" aria-label="操作指南"><svg><use href="#help"/></svg></button>
       </div>
@@ -146,15 +148,45 @@
     <div id="notice" role="status" hidden></div>
   </main>
 
+  <dialog id="options" aria-labelledby="optionTitle">
+    <button id="dismissSettings" aria-label="取消设置"><svg><use href="#close"/></svg></button>
+    <h2 id="optionTitle"><i class="slashes"></i>作战设置</h2>
+    <div class="modeChoice" role="group" aria-label="对战模式">
+      <button data-mode="easy">简单 AI</button>
+      <button data-mode="normal">普通 AI</button>
+      <button data-mode="hard">困难 AI</button>
+      <button data-mode="duo">双人同屏</button>
+    </div>
+    <p id="description" aria-live="polite"></p>
+    <div class="switches">
+      <label>快速模式 <small>跳过炮弹镜头与保险盖</small><input type="checkbox" id="fast" role="switch"></label>
+      <label>环境与战斗音效<input type="checkbox" id="sound" role="switch"></label>
+      <label>中文语音 <small>始终显示字幕</small><input type="checkbox" id="voice" role="switch"></label>
+      <label>镜头震动<input type="checkbox" id="shake" role="switch"></label>
+      <label>炮口与闪电闪光<input type="checkbox" id="flash" role="switch"></label>
+    </div>
+    <p id="modeWarning" hidden>切换对战模式会清除当前对局。</p>
+    <div class="dialog-buttons">
+      <button id="helpSettings">操作指南</button>
+      <button id="apply" class="primary">应用设置</button>
+    </div>
+  </dialog>
+  <dialog id="handoff" aria-labelledby="passTitle">
+    <svg><use href="#anchor"/></svg>
+    <h2 id="passTitle"></h2>
+    <p id="passText"></p>
+    <button id="take" class="primary">接管舰桥</button>
+  </dialog>
   <dialog id="popup" aria-labelledby="popupTitle">
     <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
     <h2 id="popupTitle"></h2>
     <div id="manual">
+      <p><strong>对战模式</strong>点右上角齿轮选择 AI 难度或双人同屏。双人依次布阵，换人时请在遮挡页交接设备。</p>
       <p><strong>移动舰船</strong>拖动海图上的舰船，或选舰后点空格，指定最左侧或最上方的一格。舰船可相邻，不能重叠或出界。</p>
       <p><strong>旋转与布阵</strong>双击舰船或使用旋转按钮。键盘方向键移动，R 键旋转。随机布阵会重新摆放全部五艘舰船。</p>
       <p><strong>观察海域</strong>双指或滚轮缩放，放大后可从空白处拖动海图。切到舰桥，单指拖动环顾海面。</p>
-      <p><strong>开火</strong>确认部署后，点敌方海图锁定坐标，再点保险盖和红色开火按钮。点同一格可取消锁定。</p>
-      <p><strong>交战规则</strong>双方每次只打一格，命中也换人。白点表示落空，火光表示命中。整艘舰船中弹才会沉没。先击沉对方五艘舰船者获胜。</p>
+      <p><strong>开火</strong>确认部署后，点敌方海图锁定坐标，再点保险盖和红色开火按钮。点同一格可取消锁定。轻触画面跳过追踪，快速模式下点选目标后可直接开火。</p>
+      <p><strong>交战规则</strong>双方每次只打一格，命中也换人。蓝白圆点表示落空，火光表示命中。整艘舰船中弹才会沉没。先击沉对方五艘舰船者获胜。</p>
     </div>
     <p id="warning" hidden>本局进度将清除，舰队恢复初始阵型。</p>
     <div class="dialog-buttons">

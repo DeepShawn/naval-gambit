@@ -15,6 +15,7 @@ const fragmentShader = `
   uniform float time;
   uniform sampler2D field;
   uniform vec4 escorts[5];
+  uniform vec2 hotDeck[5];
   uniform float night,storm,dawn,lightning,bolt,quality;
   vec3 sun;
   float noise(vec2 x) {
@@ -95,7 +96,15 @@ const fragmentShader = `
     float down = -dir.y;
     vec2 p = cameraPosition.xz + cameraPosition.y * dir.xz/max(.001,down);
     float distanceToEye = length(p-cameraPosition.xz);
-    float t = time*(.66+storm*.97);
+    float t = time*.66;
+    // Two wave trains with different speeds carry the small ripples with them.
+    // Reduce parallax on the distant horizon where many crests share a pixel.
+    float swellA=sin(dot(p,vec2(.158,.072))+time*1.31);
+    float swellB=sin(dot(p,vec2(-.076,.295))-time*1.72);
+    float swellC=sin(dot(p,vec2(.246,.329))+time*2.05+.41*swellA);
+    float elevation=(.57*swellA+.28*swellB+.15*swellC)*(.29+storm*1.12);
+    p-=dir.xz*elevation/max(.083,down);
+    t+=storm*.41*sin(.55*time);
     vec2 u=p*vec2(.128,.207);
     // Wave trains of different wavelengths travel across the surface.
     u+=vec2(.45,.63)*sin(u.yx*vec2(.71,.58)+vec2(.33,.64)*t)+.48*noise(u*.46+t*.17);
@@ -111,6 +120,8 @@ const fragmentShader = `
     vec3 base = mix(vec3(.015,.078,.137),vec3(.231,.337,.428),bright);
     base += (rough-.48)*vec3(.28,.34,.37);
     base += vec3(.14,.113,.114)*beam*bright;
+    float crest=smoothstep(.17,1.1,elevation+.39*(rough-.5));
+    base+=crest*vec3(.095,.133,.147);
     float path=angle+.15+.006*sin(distanceToEye*.32+t);
     float light = exp(-abs(path)*(8.-min(down*34.,5.)));
     float glitter=1.-smoothstep(.025,.16+down*.74,abs(path + (rough-.5)*.365));
@@ -128,6 +139,7 @@ const fragmentShader = `
     float breaking=smoothstep(.65,.845,swell+fine*.128);
     base=mix(base,dusk,night);
     base+=vec3(.56,.66,.72)*breaking*(.08+.7*storm);
+    base+=vec3(.49,.66,.73)*storm*crest*smoothstep(.34,.69,rough+fine*.37);
     base+=vec3(.52,.68,1.)*lightning*(bright*.57+exp(-abs(angle-bolt)*7.)*rough);
     // Approximate only the visible friendly hulls in the wave reflections.
     // Each vector encodes centre X, range, projected length, and hull slope.
@@ -147,6 +159,12 @@ const fragmentShader = `
           base=mix(base,vec3(.04,.09,.144),shadow*.82);
           float foam=(1.-smoothstep(.1,.63,abs(under+.05+ripple)))*(1.-smoothstep(.44,.69,abs(u)));
           base+=vec3(.5,.48,.423)*foam*smoothstep(.27,.71,rough);
+          vec2 source=hotDeck[i];
+          if(source.y>0.){
+            float offset=u-source.x+(.47-rough)*.19;
+            float scatter=exp(-abs(offset)*(16.-source.y*2.1)-under*.31);
+            base+=vec3(1.4,.39,.039)*scatter*smoothstep(.27,.77,rough+fine)*(.42+.49*night);
+          }
         }
       }
     }
@@ -159,6 +177,16 @@ const fragmentShader = `
     float dist=length(dir-sun);
     float beam=exp(-abs(angle+.15)*2.6);
     vec3 col = dir.y > 0. ? sky(dir,dist,angle,beam) : ocean(dir,angle,beam);
+    // A drifting fog bank beyond the friendly formation. Directional noise,
+    // independent of the enemy chart, also keeps the bank fixed while panning.
+    if(abs(dir.y)<.109 && dawn<.999){
+      vec2 drift=dir.xz*6.8+vec2(-time*.014,time*.005);
+      float fogRise=noise(drift)+.45*noise(drift*3.64+dir.y*13.);
+      float bank=1.-smoothstep(.002,.09,abs(dir.y-.019)+.41*max(0.,-dir.y));
+      bank*=smoothstep(.24,1.17,fogRise-dir.y*3.);
+      vec3 mist=mix(vec3(.81,.72,.69)+beam*vec3(.29,.015,-.18),vec3(.21,.28,.349),night);
+      col=mix(col,mist+lightning*.38,bank*(.43+.47*storm)*(1.-dawn));
+    }
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
     gl_FragColor=vec4(col+(grain-.5)*.014,1.);
   }
@@ -167,9 +195,15 @@ const fragmentShader = `
 export function horizon(noise) {
   const material = new T.ShaderMaterial({
     uniforms: {
-      night:{value:0},storm:{value:0},dawn:{value:0},bolt:{value:0},lightning:{value:0},quality:{value:2},
+      night: { value: 0 },
+      storm: { value: 0 },
+      dawn: { value: 0 },
+      bolt: { value: 0 },
+      lightning: { value: 0 },
+      quality: { value: 2 },
       field: { value: noise },
       time: { value: 0 },
+      hotDeck: { value: Array.from({ length: 5 }, () => new T.Vector2()) },
       escorts: { value: Array.from({ length: 5 }, () => new T.Vector4()) },
     },
     vertexShader,

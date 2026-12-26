@@ -99,9 +99,11 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
               ? occupant(state.fleet, cell) !== -1
                 ? 'grab'
                 : 'crosshair'
-              : state.enemy && state.locked && cell ? 'crosshair' : chart.zoom > 1
-                ? 'grab'
-                : '';
+              : state.enemy && state.locked && cell
+                ? 'crosshair'
+                : chart.zoom > 1
+                  ? 'grab'
+                  : '';
       }
       return;
     }
@@ -144,8 +146,8 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
     }
     canvas.style.cursor = '';
     gesture = null;
-    if(g.type!=='chart'||state.busy)return;
-    if(state.locked && state.enemy && g.start && !g.drag)lock(g.start);
+    if (g.type !== 'chart' || state.busy) return;
+    if (state.locked && state.enemy && g.start && !g.drag) lock(g.start);
     if (!editable()) return;
     if (g.drag) {
       const preview = state.preview;
@@ -201,7 +203,8 @@ export function bindInput({ canvas, roster, chart, bridge, state, paint, notify,
   );
   window.addEventListener('blur', cancel);
   window.addEventListener('keydown', (e) => {
-    if (document.querySelector('dialog[open]') || state.busy || state.moving || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (document.querySelector('dialog[open]') || state.busy || state.moving || e.altKey || e.metaKey || e.ctrlKey)
+      return;
     if (e.key === 'Escape') {
       cancel();
       chart.resetZoom();
