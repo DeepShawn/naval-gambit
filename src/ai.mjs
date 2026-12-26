@@ -1,20 +1,31 @@
 import { OPEN, MISS, HIT, SUNK, point, key } from './battle.mjs';
-import { SHIPS, SIZE, inside, cells } from './rules.mjs';
+import { SHIPS, SIZE, inside, cells, perimeter } from './rules.mjs';
 
-// These tables are independent of the players. Adjacent ships are legal, so
-// even the immediate neighbours of a wreck can contain an intact vessel.
+// Precompute the space a possible ship and its one-cell buffer would use.
+// The only evidence used at play time is the public shot record.
 const lines = SHIPS.map((_, i) => {
   const result = [];
   for (const vertical of [true, false]) {
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++) {
         const line = cells(i, { x, y, vertical });
-        if (line.every(inside)) result.push(line.map(key));
+        if (line.every(inside)) result.push({ line: line.map(key), rim: perimeter(line).map(key) });
       }
   }
   return result;
 });
-function neighbours(marks) {
+function possibleSquares(marks) {
+  const excluded = new Set();
+  marks.forEach((m, k) => {
+    if (m !== SUNK && m !== HIT) return;
+    const p = point(k);
+    for (const c of perimeter([p])) {
+      if (m === SUNK || (p.x !== c.x && p.y !== c.y)) excluded.add(key(c));
+    }
+  });
+  return excluded;
+}
+function neighbours(marks, excluded) {
   const options = new Set();
   marks.forEach((value, k) => {
     if (value !== HIT) return;
@@ -26,7 +37,7 @@ function neighbours(marks) {
       [0, 1],
     ]) {
       const c = { x: x + dx, y: y + dy };
-      if (inside(c) && marks[key(c)] === OPEN) options.add(key(c));
+      if (inside(c) && marks[key(c)] === OPEN && !excluded.has(key(c))) options.add(key(c));
     }
   });
   return [...options];
@@ -40,8 +51,9 @@ export function density({ marks, wrecks }) {
     if (wrecks[i]) return;
     let count = 0;
     const weights = new Float64Array(score.length);
-    for (const line of placements) {
+    for (const { line, rim } of placements) {
       if (line.some((k) => marks[k] === SUNK || marks[k] === MISS)) continue;
+      if (rim.some((k) => marks[k] === HIT || marks[k] === SUNK)) continue;
       const hits = line.reduce((n, k) => n + Number(marks[k] === HIT), 0);
       if (hits === line.length) continue;
       count++;
@@ -64,7 +76,10 @@ export function chooseTarget(report, difficulty = 'easy', random = Math.random) 
   });
   if (!options.length) return null;
   if (difficulty === 'normal') {
-    const near = neighbours(marks);
+    const excluded = possibleSquares(marks);
+    const viable = options.filter((k) => !excluded.has(k));
+    if (viable.length) options = viable;
+    const near = neighbours(marks, excluded);
     if (near.length) options = near;
   } else if (difficulty === 'hard') {
     const scores = density(report);

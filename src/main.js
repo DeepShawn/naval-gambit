@@ -94,6 +94,7 @@ function paint() {
   const { fleet, selected: i, enemy, locked, preview } = state;
   game.toggleAttribute('data-enemy', enemy);
   game.toggleAttribute('data-combat', locked);
+  game.toggleAttribute('data-dragging', !!preview);
   el('deployment').hidden = locked;
   el('battery').hidden = !locked;
   for (const id of ['home', 'away', 'table', 'bridge', 'restart', 'guide', 'settings', 'fit'])
@@ -131,14 +132,14 @@ function paint() {
 }
 function move(i, pose) {
   const message = conflict(state.fleet, i, pose);
-  if (message) notify(message + '，已保留原位', true);
+  if (message) notify(message === '舰间需空一格' ? '舰间需空一格，斜角也不能相邻' : message + '，已保留原位', true);
   else state.fleet[i] = pose;
   paint();
 }
 function rotate() {
   const pose = rotated(state.fleet, state.selected);
   if (pose) move(state.selected, pose);
-  else notify('旋转空间不足，请先移舰', true);
+  else notify('旋转后需与其他舰船相隔一格', true);
 }
 const gyro = bindGyro(el('gyro'), bridge, notify);
 const cancelGesture = bindInput({

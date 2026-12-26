@@ -12,8 +12,8 @@ export function initialFleet() {
   return [
     { x: 1, y: 2, vertical: false },
     { x: 7, y: 1, vertical: true },
-    { x: 3, y: 5, vertical: false },
-    { x: 1, y: 6, vertical: true },
+    { x: 4, y: 6, vertical: false },
+    { x: 1, y: 5, vertical: true },
     { x: 6, y: 8, vertical: false },
   ];
 }
@@ -39,11 +39,40 @@ export function occupant(fleet, cell, ignore = -1) {
   return fleet.findIndex((p, i) => p && i !== ignore && cells(i, p).some((c) => c.x === cell.x && c.y === cell.y));
 }
 
+// The buffer is clipped at the coast and includes all four diagonals.
+// It is only a placement constraint. It never marks a shot on either board.
+export function perimeter(line) {
+  const protectedCells = new Map();
+  for (const { x, y } of line) {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const c = { x: x + dx, y: y + dy };
+        if (inside(c)) protectedCells.set(c.y * SIZE + c.x, c);
+      }
+  }
+  for (const { x, y } of line) protectedCells.delete(y * SIZE + x);
+  return [...protectedCells.values()];
+}
+
+function bounds(i, { x, y, vertical }) {
+  const n = SHIPS[i].length - 1;
+  return [x, y, x + (vertical ? 0 : n), y + (vertical ? n : 0)];
+}
+
 export function conflict(fleet, i, pose) {
-  const line = cells(i, pose);
-  if (!line.every(inside)) return '超出海域';
-  if (line.some((c) => occupant(fleet, c, i) >= 0)) return '舰船重叠';
-  return '';
+  const [left, top, right, bottom] = bounds(i, pose);
+  if (!inside(pose) || right >= SIZE || bottom >= SIZE) return '超出海域';
+  let adjacent = false;
+  for (let j = 0; j < fleet.length; j++) {
+    if (i === j || !fleet[j]) continue;
+    const [x, y, r, b] = bounds(j, fleet[j]);
+    // On a grid of axis-aligned ships the maximum axis gap is the
+    // minimum Chebyshev distance between any two occupied squares.
+    const gap = Math.max(left - r, x - right, top - b, y - bottom);
+    if (gap <= 0) return '舰船重叠';
+    if (gap === 1) adjacent = true;
+  }
+  return adjacent ? '舰间需空一格' : '';
 }
 
 export function valid(fleet) {
@@ -78,18 +107,24 @@ export function rotated(fleet, i) {
 
 export function randomFleet(random = Math.random) {
   const fleet = [];
-  // Choose from legal placements, so even a constant random source terminates.
-  for (let i = 0; i < SHIPS.length; i++) {
+  function place(i) {
+    if (i === SHIPS.length) return true;
     const options = [];
-    for (const vertical of [false, true]) {
-      for (let y = 0; y < SIZE; y++) {
+    for (const vertical of [false, true])
+      for (let y = 0; y < SIZE; y++)
         for (let x = 0; x < SIZE; x++) {
           const pose = { x, y, vertical };
           if (!conflict(fleet, i, pose)) options.push(pose);
         }
-      }
+    // Draw without replacement, backing up if a later ship cannot fit.
+    while (options.length) {
+      const n = Math.floor(random() * options.length);
+      fleet.push(options.splice(n, 1)[0]);
+      if (place(i + 1)) return true;
+      fleet.pop();
     }
-    fleet.push(options[Math.floor(random() * options.length)]);
+    return false;
   }
+  if (!place(0)) throw new Error('无法完成布阵');
   return fleet;
 }

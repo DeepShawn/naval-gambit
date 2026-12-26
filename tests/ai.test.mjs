@@ -24,15 +24,16 @@ test('ordinary search ignores sunk ships and never wraps across rows', () => {
     point(0)
   );
 });
-test('density follows lines of hits, even alongside a wreck', () => {
+test('density follows lines of hits and respects the perimeter of wrecks', () => {
   const intel = fresh();
   intel.marks[44] = HIT;
   intel.marks[45] = HIT;
   intel.marks[43] = MISS;
-  intel.marks[36] = intel.marks[37] = SUNK;
-  intel.wrecks[4] = { x: 6, y: 3, vertical: false };
+  intel.marks[26] = intel.marks[27] = SUNK;
+  intel.wrecks[4] = { x: 6, y: 2, vertical: false };
   assert.deepEqual(chooseTarget(intel, 'hard'), point(46));
-  assert.equal(density(intel)[44], 0);
+  const scores = density(intel);
+  for (const k of [44, 45, 15, 16, 17, 18, 25, 28, 35, 36, 37, 38, 53, 54, 55, 56]) assert.equal(scores[k], 0);
 });
 test('a short slot becomes impossible when the destroyer sinks', () => {
   const intel = fresh();
@@ -75,5 +76,16 @@ test('strategies can complete entire matches on repeatable boards', () => {
       }
       assert.equal(b.report(1 - b.winner).hits, 17);
     }
+  }
+});
+
+test('normal and hard leave all cells around a sunken ship untouched', () => {
+  const report = fresh();
+  report.marks[0] = report.marks[1] = SUNK;
+  report.wrecks[4] = { x: 0, y: 0, vertical: false };
+  report.marks[3] = HIT;
+  for (const level of ['normal', 'hard']) {
+    for (const r of [0, 0.1, 0.5, 0.99])
+      assert.ok(![2, 10, 11, 12, 14].includes(key(chooseTarget(report, level, () => r))));
   }
 });

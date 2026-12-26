@@ -1,7 +1,7 @@
 import T from './three.js';
 import { Parts, canvasTexture } from './geometry.js';
-import { SIZE, SHIPS, inside } from './rules.mjs';
-import { HIT, SUNK, MISS } from './battle.mjs';
+import { SIZE, SHIPS, inside, cells, perimeter } from './rules.mjs';
+import { HIT, SUNK, MISS, key } from './battle.mjs';
 import { fleetModel } from './ships.js';
 
 const half = SIZE / 2;
@@ -43,6 +43,13 @@ const water = `
     vec4 data=texture2D(chartData,(floor(p)+.5)/10.);
     vec2 local=fract(p)-.5;
     float radius=length(local);
+    if(data.a>.0){
+      float stripe=1.-smoothstep(.12,.21,abs(fract(4.*(p.x+p.y))-.5));
+      float inner=1.-smoothstep(.396,.49,max(abs(local.x),abs(local.y)));
+      vec3 amber=vec3(1.,.622,.205);
+      col=mix(col,amber,(.083+.22*stripe)*inner);
+      if(data.a>.8)col=mix(col,vec3(.93,.19,.063),.54);
+    }
     if(obscured>.5) {
       float drift = noise(q*.54+t*.25);
       float fog = .51*drift+.29*noise(q*1.36-t*.24+drift)+.20*noise(q*3.23+t*.41);
@@ -324,6 +331,16 @@ export class Chart {
     const intel = enemy ? state.away : state.home;
     const texels = this.marks.image.data;
     texels.fill(0);
+    if (!locked && !enemy && preview) {
+      fleet.forEach((p, i) => {
+        if (i === selected) return;
+        const line = cells(i, p);
+        for (const c of [...line, ...perimeter(line)]) texels[4 * key(c) + 3] = 127;
+      });
+      for (const c of cells(selected, preview.pose)) {
+        if (inside(c) && texels[4 * key(c) + 3]) texels[4 * key(c) + 3] = 255;
+      }
+    }
     if (intel)
       intel.marks.forEach((m, k) => {
         if (m === MISS) texels[4 * k] = 255;

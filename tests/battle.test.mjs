@@ -23,6 +23,7 @@ test('two distinct hidden fleets with the same visible hits give the same report
   const first = initialFleet(),
     second = initialFleet();
   second[0] = { x: 1, y: 0, vertical: true };
+  second[3] = { x: 1, y: 6, vertical: true };
   const a = new Battle(first, first),
     b = new Battle(first, second);
   const cell = { x: 1, y: 2 };
@@ -72,4 +73,18 @@ test('random players can finish legal games without any repeated shot', () => {
       SHIPS.reduce((a, s) => a + s.length, 0)
     );
   }
+});
+
+test('both sides reject contact but shots near a wreck remain legal', () => {
+  const invalid = initialFleet();
+  invalid[0] = { x: 2, y: 0, vertical: false };
+  assert.throws(() => new Battle(invalid, initialFleet()));
+  assert.throws(() => new Battle(initialFleet(), invalid));
+  const b = new Battle(initialFleet(), initialFleet());
+  b.shoot(0, point(86));
+  b.shoot(1, point(0));
+  assert.equal(b.shoot(0, point(87)).sunk, 4);
+  b.shoot(1, point(1));
+  assert.equal(b.report(1).marks[75], OPEN);
+  assert.equal(b.shoot(0, point(75)).hit, false);
 });
